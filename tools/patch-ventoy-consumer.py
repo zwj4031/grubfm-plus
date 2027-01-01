@@ -12,9 +12,16 @@ already answers "0" (ventoy_compat_env_get), but that only helps when
 the running grubfm binary is new enough -- patching the consumer makes
 an updated /ventoy runtime folder sufficient on its own.
 
+The consumer ALSO scans the disks itself (EDK2 Ventoy.c
+ventoy_check_device: MBR template GUID at 0x180, partition type 0xEE,
+VTOYEFI start 0x800 / size 0x10000) and prints the same WARNING on
+ordinary disks, then continues.  That is the warning users actually
+see in the GUI flow, so both warning call sites are NOPed as well.
+
 Patch: turn the compare-and-branch sequence into an unconditional jump
-to the pass path.  Verified against Ventoy 1.1.19 consumer hashes;
-unknown binaries are refused, already-patched ones are left alone.
+to the pass path, and NOP the two calls to the warning printer.
+Verified against Ventoy 1.1.19 consumer hashes; unknown binaries are
+refused, already-patched ones are left alone.
 
 Usage: patch-ventoy-consumer.py <ventoy-runtime-dir>
 """
@@ -42,6 +49,17 @@ X86_PAT = bytes.fromhex("80383075068078010074")
 AA64_PAT = bytes.fromhex("010040393fc00071610000540004403960000034")
 AA64_PATCH = struct.pack("<IIIII", 0x14000007, 0xD503201F, 0xD503201F,
                          0xD503201F, 0xD503201F)  # b +7 ; nop x4
+
+# Calls to the WARNING printer (disk-scan check + env check), 1.1.19.
+WARN_CALLS = {
+    "ventoy_x64.efi": [bytes.fromhex("e877fbffff"),   # call 0x672b @0x6baf
+                       bytes.fromhex("e8dde9ffff")],  # call 0x672b @0x7d49
+    "ventoy_ia32.efi": [bytes.fromhex("e81efcffff"),  # call 0x5868 @0x5c45
+                        bytes.fromhex("e87eeeffff")], # call 0x5868 @0x69e5
+    "ventoy_aa64.efi": [bytes.fromhex("8cfeff97"),    # bl 0x1308 @0x18d8
+                        bytes.fromhex("5ff9ff97")],   # bl 0x1308 @0x2d8c
+}
+WARN_NOP = {"x86": b"\x90" * 5, "aa64": struct.pack("<I", 0xD503201F)}
 
 
 def patch_x86(data):
@@ -84,11 +102,21 @@ def main():
             sys.exit(f"consumer patch: {name} sha256 {got} != known "
                      f"1.1.19 {sha}; refusing to patch unknown binary")
         idx, patch = res
-        data = data[:idx] + patch + data[idx + len(patch):]
+        data = bytearray(data)
+        data[idx:idx + len(patch)] = patch
+        sites = [idx]
+        for call in WARN_CALLS[name]:
+            j = bytes(data).find(call)
+            if j < 0 or bytes(data).find(call, j + 1) >= 0:
+                sys.exit(f"consumer patch: {name} warning call "
+                         f"{call.hex()} not unique; refusing")
+            data[j:j + len(call)] = WARN_NOP[kind]
+            sites.append(j)
         with open(path, "wb") as f:
             f.write(data)
         print(f"consumer patch: {name} official-device check removed "
-              f"at {idx:#x}")
+              f"at {sites[0]:#x}, warning calls NOPed at "
+              + ", ".join(f"{j:#x}" for j in sites[1:]))
 
 
 if __name__ == "__main__":
