@@ -54,6 +54,9 @@ fetch_ventoy_runtime
 ../tools/fetch-ventoy-openwrt-plugin.sh "$RUNTIME_DIR"
 # Patch ventoy hook for ordinary (non-Ventoy-layout) disks (see orig).
 python3 ../tools/patch-ventoy-hook.py "$RUNTIME_DIR/ventoy.cpio"
+# Remove the consumer's official-device check ("NOT a standard Ventoy
+# device" exit): grubfm boots from ordinary partitions by design.
+python3 ../tools/patch-ventoy-consumer.py "$RUNTIME_DIR"
 # decompressed geom_ventoy ko for FreeBSD 14.x (OPNsense/pfSense): GRUB
 # kfreebsd_module_elf on the .ko.xz in ventoy_unix.cpio is pathologically
 # slow (xz re-decompress on every seek), ship it plain next to runtime.
@@ -72,7 +75,7 @@ fi
 mkdir -p "$OUT/ventoy"
 cp -r "$RUNTIME_DIR"/. "$OUT/ventoy/"
 cat > "$OUT/ventoy/README.txt" <<'EOF'
-Ventoy runtime (official Ventoy 1.1.19, hook patched for ordinary disks)
+Ventoy runtime (official Ventoy 1.1.19, hook + consumer patched for ordinary disks)
 is embedded in each grubfm binary's memdisk (/boot/ventoy) AND shipped
 here as a real ventoy/ folder. Unzip ventoy.zip to the ROOT of the
 partition holding your ISO/WIM/IMG so it becomes /ventoy/ventoy.cpio
