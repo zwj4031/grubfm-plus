@@ -59,7 +59,9 @@ python3 ../tools/patch-ventoy-hook.py "$RUNTIME_DIR/ventoy.cpio"
 # slow (xz re-decompress on every seek), ship it plain next to runtime.
 if [ ! -f "$RUNTIME_DIR/geom_ventoy-14.ko" ] && [ -f "$RUNTIME_DIR/ventoy_unix.cpio" ]; then
   mkdir -p build/vunix
-  (cd build/vunix && cpio -idm --quiet < "../../$RUNTIME_DIR/ventoy_unix.cpio" \
+  # RUNTIME_DIR may be absolute (CI): resolve before cd
+  case "$RUNTIME_DIR" in /*) VUNIX="$RUNTIME_DIR/ventoy_unix.cpio";; *) VUNIX="$PWD/$RUNTIME_DIR/ventoy_unix.cpio";; esac
+  (cd build/vunix && cpio -idm --quiet < "$VUNIX" \
      'ventoy_unix/FreeBSD/geom_ventoy_ko/14.x/64/geom_ventoy.ko.xz' 2>/dev/null || true)
   ko=build/vunix/ventoy_unix/FreeBSD/geom_ventoy_ko/14.x/64/geom_ventoy.ko.xz
   if [ -f "$ko" ]; then xz -dc "$ko" > "$RUNTIME_DIR/geom_ventoy-14.ko"; fi
