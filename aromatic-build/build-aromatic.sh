@@ -82,6 +82,20 @@ EOF
 if [ -d ../aromatic-grub/grub-core/ventoy ]; then
   ./build-ventoy-mod.sh || echo "WARNING: ventoy.mod rebuild failed, stock modules will be used (OPNsense Legacy broken)"
 fi
+# fs modules: stock ntfs/affs/bfs/... skip grub_fs_register() under
+# Secure Boot lockdown, hiding NTFS partitions. Rebuild patched ones
+# (build-fs-mods.sh); fs-mods/ copies in the repo are the fallback and
+# grub-aromatic/grub/<plat>/ stock copies are already replaced, since
+# ntfs & co. are builtin (embedded by grub-mkimage).
+if [ -d ../aromatic-grub/grub-core/fs ]; then
+  ./build-fs-mods.sh || echo "WARNING: fs mods rebuild failed, using fs-mods/ copies from repo"
+fi
+override_fs_mods() { # $1 platform, $2 dest dir
+  if [ -d "fs-mods/$1" ]; then
+    cp fs-mods/$1/*.mod "$2/" 2>/dev/null || true
+    echo "   fs mods: lockdown-free ($1)"
+  fi
+}
 override_ventoy_mod() { # $1 platform, $2 dest dir
   if [ -f "ventoy-mods/$1/ventoy.mod" ]; then
     cp "ventoy-mods/$1/ventoy.mod" "$2/"
@@ -149,6 +163,7 @@ build_efi() { # $1 arch dir, $2 platform, $3 output efi
     cp "$AGRUB/$plat/$m.mod" "build/boot/grubfm/$plat/"
   done
   override_ventoy_mod "$plat" "build/boot/grubfm/$plat"
+  override_fs_mods "$plat" "build/boot/grubfm/$plat"
   cp "$FM/arch/$arch"/*.xz build/boot/grubfm/
   pack_memdisk ../memdisk.xz.tmp
   mv memdisk.xz.tmp build/memdisk.xz
@@ -173,6 +188,7 @@ for m in $(cat "$FM/arch/multiboot/optional.lst") ventoy; do
   cp "$AGRUB/i386-multiboot/$m.mod" build/boot/grubfm/i386-multiboot/
 done
 override_ventoy_mod i386-multiboot build/boot/grubfm/i386-multiboot
+override_fs_mods i386-multiboot build/boot/grubfm/i386-multiboot
 cp "$FM/arch/multiboot"/*.xz build/boot/grubfm/
 cp "$FM/arch/multiboot/memdisk" "$FM/arch/multiboot/grub.exe" build/boot/grubfm/
 pack_memdisk ../memdisk.xz.tmp && mv memdisk.xz.tmp build/memdisk.xz
@@ -194,6 +210,7 @@ for m in $(cat "$FM/arch/legacy/insmod.lst") $(cat "$FM/arch/legacy/optional.lst
   cp "$AGRUB/i386-pc/$m.mod" build/boot/grubfm/i386-pc/
 done
 override_ventoy_mod i386-pc build/boot/grubfm/i386-pc
+override_fs_mods i386-pc build/boot/grubfm/i386-pc
 cp "$FM/arch/legacy/insmod.lst" build/boot/grubfm/
 cp "$FM/arch/multiboot"/*.xz build/boot/grubfm/
 cp "$FM/arch/multiboot/memdisk" "$FM/arch/multiboot/grub.exe" build/boot/grubfm/

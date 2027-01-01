@@ -116,7 +116,13 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
   跟官方 Ventoy 一样自己放镜像所在分区 `/ventoy/`。
 - **大包 dm 入口**：Batocera 大懒人包走 dm 入口 chunk 扫描要读文件，
   慢是慢点，能启。嫌慢用 legacy 入口。
-- **Secure Boot 需关闭**，老内核 OpenWrt dm 不可用时落 legacy（能启，就是慢点）。
+- **Secure Boot**：原 Aromatic 核心检测到 SB 开启就进 lockdown，
+  ntfs 等驱动跳过注册、NTFS 分区直接看不见。已修：源码去掉
+  `grub_lockdown()` 调用（shim 验签保留），ntfs/affs/bfs/cbfs/hfs/jfs/
+  minix/nilfs2/reiserfs/romfs/sfs/udf/ufs 模块重编为无条件注册，
+  SB 开着也能看见 NTFS 分区。但 grubfm 的 efi 本身没签名，固件 SB
+  仍会拦未签名 efi，要么关 SB，要么走 shim/MOK 给它签名。老内核
+  OpenWrt dm 不可用时落 legacy（能启，就是慢点）。
 - **GUI 点选未自动化全验**：自动化走的是菜单脚本等价路径，
   真机点选靠江南一根葱截图抓 bug，这流程已经抓出好几处了，哈哈~~
 
@@ -158,7 +164,7 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
 - Batocera 大包走 dm 入口时 chunk 扫描较慢，嫌慢用 legacy 入口
 - 老内核 OpenWrt（如 4.19）官方插件无对应 dm-mod，dm 入口会干净提示并
   自动落 legacy hook 启动，不刷屏
-- `.img.gz` 不支持，需先解压；Secure Boot 需关闭
+- `.img.gz` 不支持，需先解压；Secure Boot 下 NTFS 可见（lockdown 已修），但未签名 efi 仍需关 SB 或 shim/MOK 签名才能被固件加载
 - Batocera `autoresize=true` 不能把 share 扩到超过 img 文件本身大小
 
 ## 用法
