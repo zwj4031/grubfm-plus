@@ -44,8 +44,8 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
 - **OpenWrt `.img` 直接启动**：宿主 NTFS/exFAT/FAT32 均可。hook 按 img 自带
   内核模块精确匹配加载（老版本如 2019 r1445、23.05.5、25.12.7 均实测），
   配置/overlay 写回 img。注意：不要在这种启动方式下跑 sysupgrade。
-- **Ventoy 引擎启动**：菜单默认 ventoy 方式、旧方式备选，runtime 内嵌 memdisk，
-  不用往分区根目录放 ventoy 文件夹。
+- **Ventoy 引擎启动**：菜单默认 ventoy 方式、旧方式备选，runtime 内嵌 memdisk，Release 另带真实 **ventoy.zip**：
+  解压到镜像所在分区根目录（得到 `/ventoy/ventoy.cpio` 等），引导项优先用真实分区 runtime，memdisk 仅兜底。
   - `.iso`：官方 Ventoy 流程
   - `.wim`：官方 wimboot 流程（bootmgr/BCD 插件需自备放镜像所在分区 `/ventoy/`，
     与官方 Ventoy 一致，不打包微软文件）
@@ -71,7 +71,7 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
   hook 按 img 自带模块精确匹配注入，老版本也照顾到了。
   软路由镜像扔移动硬盘上直接启，不用写盘，哈哈~~
 - **Ventoy 引擎集成**：iso/wim/img/vhd/vhdx/vlnk 全套菜单入口，
-  runtime 直接嵌入 memdisk，不用往分区根目录塞 ventoy 文件夹，
+  runtime 直接嵌入 memdisk，Release 另带真实 ventoy.zip 解到镜像分区根目录优先使用，
   也不用 Ventoy 那套专用分区布局。Linux img 走官方 cpio+dm hook 真启动，
   官方 hook 只认自家盘布局的毛病也给它治了。
 - **主流 ISO 检测补齐**：对照 Ventoy 支持清单补的，Alpine/Debian/Rocky/

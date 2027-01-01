@@ -65,14 +65,22 @@ if [ ! -f "$RUNTIME_DIR/geom_ventoy-14.ko" ] && [ -f "$RUNTIME_DIR/ventoy_unix.c
   if [ -f "$ko" ]; then xz -dc "$ko" > "$RUNTIME_DIR/geom_ventoy-14.ko"; fi
   rm -rf build/vunix
 fi
+# Ship the real runtime as out/ventoy too (Release ventoy.zip): unzip to
+# the image partition root; boot entry prefers real-partition runtime.
 mkdir -p "$OUT/ventoy"
+cp -r "$RUNTIME_DIR"/. "$OUT/ventoy/"
 cat > "$OUT/ventoy/README.txt" <<'EOF'
-Ventoy runtime is embedded in each grubfm binary's memdisk (/boot/ventoy);
-no external ventoy folder is needed for ISO/img/wim/vhd/vhdx boot.
-For Windows WIM/VHDX boot you still need Microsoft boot plugins
-(bootmgr / BCD) -- put them in a /ventoy folder at the root of the
-partition holding the image, same as official Ventoy.
+Ventoy runtime (official Ventoy 1.1.19, hook patched for ordinary disks)
+is embedded in each grubfm binary's memdisk (/boot/ventoy) AND shipped
+here as a real ventoy/ folder. Unzip ventoy.zip to the ROOT of the
+partition holding your ISO/WIM/IMG so it becomes /ventoy/ventoy.cpio
+etc. -- the ventoy boot entry prefers this real-partition runtime
+(memdisk is only a fallback; EFI chainload from memdisk can fail with
+"no server specified"). For Windows WIM/VHDX boot you still need
+Microsoft boot plugins (bootmgr / BCD) in the same /ventoy folder,
+same as official Ventoy.
 EOF
+test -f "$OUT/ventoy/ventoy.cpio"
 
 # --- self-built ventoy.mod (grubfm vlnk patch, see build-ventoy-mod.sh) --
 # Stock Aromatic ventoy.mod never emits hint.ventoy.0.vlnk=1 in the unix
