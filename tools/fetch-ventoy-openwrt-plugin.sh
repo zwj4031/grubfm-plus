@@ -10,10 +10,22 @@ mkdir -p "$DEST"
 if [ -f "$DEST/ventoy_openwrt.xz" ] && \
    echo "$SHA256  $DEST/ventoy_openwrt.xz" | sha256sum -c - >/dev/null 2>&1; then
   echo "== ventoy_openwrt.xz plugin: reuse $DEST"
-  exit 0
+else
+  echo "== ventoy_openwrt.xz plugin: download $VER"
+  curl -fL "https://github.com/ventoy/OpenWrtPlugin/releases/download/${VER}/ventoy_openwrt.xz" \
+    -o "$DEST/ventoy_openwrt.xz.tmp"
+  echo "$SHA256  $DEST/ventoy_openwrt.xz.tmp" | sha256sum -c -
+  mv "$DEST/ventoy_openwrt.xz.tmp" "$DEST/ventoy_openwrt.xz"
 fi
-echo "== ventoy_openwrt.xz plugin: download $VER"
-curl -fL "https://github.com/ventoy/OpenWrtPlugin/releases/download/${VER}/ventoy_openwrt.xz" \
-  -o "$DEST/ventoy_openwrt.xz.tmp"
-echo "$SHA256  $DEST/ventoy_openwrt.xz.tmp" | sha256sum -c -
-mv "$DEST/ventoy_openwrt.xz.tmp" "$DEST/ventoy_openwrt.xz"
+# Official squashfs preprocessing helper (last shipped in plugin v1.3;
+# plain shell script, redistributable). Lets users convert
+# combined-squashfs.img(.gz) for ventoy dm boot.
+SQ_SHA256=ee982cbebeef99f9b02ea223bc30b553c32a7361793a235dda0b86e5050bc0dd
+if ! { [ -f "$DEST/ventoy_openwrt_squashfs.sh" ] && \
+       echo "$SQ_SHA256  $DEST/ventoy_openwrt_squashfs.sh" | sha256sum -c - >/dev/null 2>&1; }; then
+  echo "== ventoy_openwrt_squashfs.sh: download v1.3"
+  curl -fL "https://github.com/ventoy/OpenWrtPlugin/releases/download/v1.3/ventoy_openwrt_squashfs.sh" \
+    -o "$DEST/ventoy_openwrt_squashfs.sh.tmp"
+  echo "$SQ_SHA256  $DEST/ventoy_openwrt_squashfs.sh.tmp" | sha256sum -c -
+  mv "$DEST/ventoy_openwrt_squashfs.sh.tmp" "$DEST/ventoy_openwrt_squashfs.sh"
+fi

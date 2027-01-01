@@ -203,3 +203,15 @@ ventoy 源码，`grubfm/` 自带的 grubfm 脚本树（源自 a1ive），`tools/
   （构建时下载官方发布包，不在本仓库内分发其源码）
 
 本仓库按上游协议以 GPLv3 发布，见 [LICENSE](LICENSE)。
+
+
+## Ventoy 插件（官方）
+
+Action 构建时自动拉取并校验哈希、打进 Release 的 `ventoy.zip`（`/ventoy/` 目录）：
+- `ventoy_openwrt.xz`（官方 OpenWrtPlugin v1.4，OpenWrt 内核 dm/dax 模块包，可分发）
+- `ventoy_openwrt_squashfs.sh`（官方 squashfs 镜像预处理脚本）
+
+不打包的：`ventoy_wimboot.img` / `ventoy_vhdboot.img` 内含从 Windows ISO 提取的微软
+bootmgr/BCD/boot.sdi 等非开源文件，官方 Ventoy 本身也不集成、单独提供下载，我们同样
+不分发。需要 WIM/VHDX 启动的自己去官方下载放镜像所在分区 `/ventoy/`：
+https://www.ventoy.net/en/plugin_wimboot.html 、https://www.ventoy.net/en/plugin_vhdboot.html
