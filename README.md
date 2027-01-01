@@ -12,10 +12,12 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
 
 代码不是凭空变的，源头写清楚：
 
-- **原版线**源自 [a1ive/grub2-filemanager](https://github.com/a1ive/grub2-filemanager)，
-  ventoy.mod 是把 Aromatic 的 ventoy 源码对着原版头文件重编的
-- **Aromatic 线**源自 [Aromatic05/grub](https://github.com/Aromatic05/grub)
-  （集成 Ventoy 的 GRUB fork），套上 grubfm 的脚本树
+- **GRUB 本体**源自 [Aromatic05/grub](https://github.com/Aromatic05/grub)
+  （集成 Ventoy 的 GRUB fork），ventoy.mod 是我们拿它的 ventoy 源码
+  重编的（修了普通盘上 geom_ventoy 拒认的毛病，OPNsense 就靠这个通）
+- **grubfm 脚本树**（`grubfm/` 目录：boot 脚本、arch 清单、语言包、
+  grub-mkimage、cdboot.img）源自 [a1ive/grub2-filemanager](https://github.com/a1ive/grub2-filemanager)，
+  是我们改过的版本，自带在本仓库，clone 下来直接编，不依赖别的仓库
 - **Ventoy runtime 与 cpio hook** 源自官方 [ventoy/Ventoy](https://github.com/ventoy/Ventoy)，
   构建时下载官方发布包嵌入 memdisk，hook 打了补丁让它认普通盘
 - 协议跟上游走，GPLv3，见 [LICENSE](LICENSE)
@@ -30,12 +32,9 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
   限制类结论说过头就撤回重测，交付不全套就补全套。
   本仓库的每一行修改，基本都是被那张嘴逼出来的，倒。。
 
-两条线并行维护，功能基本一致，按需选一条：
-
-| 线 | 目录 | 基础 | 当前版 |
-|---|---|---|---|
-| 原版线 | `original/` | a1ive/grub2-filemanager（GRUB 2.11）+ 自编 ventoy.mod | v19 |
-| Aromatic 线 | `aromatic/` | [Aromatic05/grub](https://github.com/Aromatic05/grub)（集成 Ventoy 的 GRUB fork）+ grubfm 脚本树 | v9 |
+本仓库只维护 Aromatic 这一条线，当前版 v9。原版线（a1ive 基础 +
+自编 ventoy.mod）独立成另一个仓库 grubfm-original，两边不混着维护，
+倒。。一个仓库一个版本，清净。
 
 ## 功能
 
@@ -79,11 +78,11 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
   Manjaro/Void 实测过，OPNsense ventoy Legacy 通到配置导入界面。
 - **菜单默认 ventoy 第一项、旧方式备选**：ventoy 失败自动落旧方式，不挂机。
 - **瘦身**：iso 里重复打包的 memdisk、明文 runtime 双份、64MB 死尺寸
-  efi.img 全砍了，成品包从 166MB/230MB 瘦到 104MB/132MB。
+  efi.img 全砍了，成品包从 230MB 瘦到 132MB。
   「有没有打包不该打包的东西？」——有，我的锅，砍了。
 - **error 噪音清理**：启动刷 `prefix isn't set`、`msdos no signature`
   那种，看着像坏了其实没坏的，全压干净了。
-- **GitHub Action 自动编译发布**：push 到 main 就自动构建两条线、
+- **GitHub Action 自动编译发布**：push 到 main 就自动构建、
   打包全套、发 Release。一修改就自动发布，懒人福音。
 
 ## 已实测能启动的镜像
@@ -115,9 +114,8 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
   部分只有理论支持，启不来别骂，提 issue 附截图。
 - **wim/vhdx 插件需自备**：bootmgr/BCD 是微软文件，不打包，
   跟官方 Ventoy 一样自己放镜像所在分区 `/ventoy/`。
-- **btrfs 宿主 ventoy 路径不可用**（原版线 chunk 为空），Aromatic 线没这限制。
-- **原版线大包 dm 扫描慢**：Batocera 大懒人包走原版 dm 入口要整文件读一遍，
-  等得人心慌。建议 Aromatic 线走 dm，或原版用 legacy 入口。
+- **大包 dm 入口**：Batocera 大懒人包走 dm 入口 chunk 扫描要读文件，
+  慢是慢点，能启。嫌慢用 legacy 入口。
 - **Secure Boot 需关闭**，老内核 OpenWrt dm 不可用时落 legacy（能启，就是慢点）。
 - **GUI 点选未自动化全验**：自动化走的是菜单脚本等价路径，
   真机点选靠江南一根葱截图抓 bug，这流程已经抓出好几处了，哈哈~~
@@ -157,9 +155,7 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
 
 ## 已知限制
 
-- 原版线 ventoy 路径在 btrfs 宿主上 chunk 为空、不可用（Aromatic 线无此限制）
-- 原版线 Batocera 大包走 dm 入口时 chunk 扫描整文件读一遍、很慢；
-  Batocera 建议 Aromatic 线走 dm，或原版线用 legacy 入口
+- Batocera 大包走 dm 入口时 chunk 扫描较慢，嫌慢用 legacy 入口
 - 老内核 OpenWrt（如 4.19）官方插件无对应 dm-mod，dm 入口会干净提示并
   自动落 legacy hook 启动，不刷屏
 - `.img.gz` 不支持，需先解压；Secure Boot 需关闭
@@ -182,22 +178,20 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
 也会自动取官方 OpenWrt dm 插件打包。
 
 ```bash
-# 原版线
-cd original/grub2-filemanager && ./build.sh
-
-# Aromatic 线
-cd aromatic/aromatic-build && ./build-aromatic.sh
+cd aromatic-build && ./build-aromatic.sh
 ```
 
-产物在各自目录下：三架构 efi、三个 iso、elf。
+产物在 `aromatic-build/out/`：三架构 efi、三个 iso、elf。
+仓库布局：`aromatic-build/` 构建脚本与预编译模块，`aromatic-grub/`
+ventoy 源码，`grubfm/` 自带的 grubfm 脚本树（源自 a1ive），`tools/` 辅助脚本。
 
 `tools/` 下是构建用辅助脚本（ventoy hook 补丁、插件获取）和分卷合并工具
 （`合并分卷.py` 图形界面 / `合并分卷.bat`，用于合并 Release 里分卷的大 iso）。
 
 ## 归属与协议
 
-- 基础：[a1ive/grub2-filemanager](https://github.com/a1ive/grub2-filemanager)
-- Aromatic 线基础：[Aromatic05/grub](https://github.com/Aromatic05/grub)
+- GRUB 基础：[Aromatic05/grub](https://github.com/Aromatic05/grub)
+- grubfm 脚本树：[a1ive/grub2-filemanager](https://github.com/a1ive/grub2-filemanager)
 - Ventoy 引擎与 runtime：[ventoy/Ventoy](https://github.com/ventoy/Ventoy)
   （构建时下载官方发布包，不在本仓库内分发其源码）
 
