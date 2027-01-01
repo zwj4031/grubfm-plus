@@ -1,0 +1,240 @@
+#!/usr/bin/env bash
+# Build grubfm-aromatic full set: Aromatic05/grub modules + our boot/grubfm scripts.
+# Mirrors grub2-filemanager/build.sh; mkimage from original repo (Aromatic's needs libdevmapper).
+set -euo pipefail
+cd "$(dirname "$0")"
+ROOT=..
+# Layouts: dev tree (../grub2-filemanager) and published repo
+# (../../original/grub2-filemanager).
+if [ -d "$ROOT/grub2-filemanager" ]; then
+  FM=$ROOT/grub2-filemanager
+else
+  FM=../../original/grub2-filemanager
+fi
+AGRUB=grub-aromatic/grub
+MKIMAGE=$FM/grub/grub-mkimage
+OUT=out
+rm -rf build "$OUT"
+mkdir -p build "$OUT"
+
+# --- Ventoy runtime (/ventoy) -------------------------------------------
+# Downloaded from official Ventoy release, extracted from ventoy.disk.img
+# (the VTOYEFI partition image) and shipped in the package + ISOs, so the
+# ventoy boot entry works without manual runtime hunting.
+# Overrides: VENTOY_VERSION, VENTOY_RUNTIME_DIR (pre-extracted /ventoy dir).
+VENTOY_VERSION=${VENTOY_VERSION:-1.1.19}
+RUNTIME_DIR=${VENTOY_RUNTIME_DIR:-runtime/ventoy}
+fetch_ventoy_runtime() {
+  if [ -f "$RUNTIME_DIR/ventoy.cpio" ]; then
+    echo "== ventoy runtime: reuse $RUNTIME_DIR"
+    return
+  fi
+  if [ -f "$ROOT/ventoy-rt/runtime/ventoy/ventoy.cpio" ]; then
+    echo "== ventoy runtime: reuse $ROOT/ventoy-rt/runtime/ventoy"
+    mkdir -p "$(dirname "$RUNTIME_DIR")"
+    cp -r "$ROOT/ventoy-rt/runtime/ventoy" "$RUNTIME_DIR"
+    return
+  fi
+  echo "== ventoy runtime: download Ventoy $VENTOY_VERSION"
+  local tmp=build/ventoy-dl
+  mkdir -p "$tmp"
+  local url="https://github.com/ventoy/Ventoy/releases/download/v${VENTOY_VERSION}/ventoy-${VENTOY_VERSION}-linux.tar.gz"
+  if command -v curl >/dev/null; then
+    curl -fL "$url" -o "$tmp/ventoy.tar.gz"
+  else
+    wget -O "$tmp/ventoy.tar.gz" "$url"
+  fi
+  tar xzf "$tmp/ventoy.tar.gz" -C "$tmp" \
+    "./ventoy-${VENTOY_VERSION}/ventoy/ventoy.disk.img.xz"
+  xz -dk "$tmp/ventoy-${VENTOY_VERSION}/ventoy/ventoy.disk.img.xz"
+  mkdir -p "$(dirname "$RUNTIME_DIR")"
+  mcopy -s -i "$tmp/ventoy-${VENTOY_VERSION}/ventoy/ventoy.disk.img" \
+    ::/ventoy "$(dirname "$RUNTIME_DIR")/"
+  rm -rf "$tmp"
+  test -f "$RUNTIME_DIR/ventoy.cpio"
+}
+fetch_ventoy_runtime
+# Official OpenWrt dm plugin bundled in runtime (no user supply).
+../../tools/fetch-ventoy-openwrt-plugin.sh "$RUNTIME_DIR"
+# Patch ventoy hook for ordinary (non-Ventoy-layout) disks (see orig).
+python3 ../../tools/patch-ventoy-hook.py "$RUNTIME_DIR/ventoy.cpio"
+# decompressed geom_ventoy ko for FreeBSD 14.x (OPNsense/pfSense): GRUB
+# kfreebsd_module_elf on the .ko.xz in ventoy_unix.cpio is pathologically
+# slow (xz re-decompress on every seek), ship it plain next to runtime.
+if [ ! -f "$RUNTIME_DIR/geom_ventoy-14.ko" ] && [ -f "$RUNTIME_DIR/ventoy_unix.cpio" ]; then
+  mkdir -p build/vunix
+  (cd build/vunix && cpio -idm --quiet < "../../$RUNTIME_DIR/ventoy_unix.cpio" \
+     'ventoy_unix/FreeBSD/geom_ventoy_ko/14.x/64/geom_ventoy.ko.xz' 2>/dev/null || true)
+  ko=build/vunix/ventoy_unix/FreeBSD/geom_ventoy_ko/14.x/64/geom_ventoy.ko.xz
+  if [ -f "$ko" ]; then xz -dc "$ko" > "$RUNTIME_DIR/geom_ventoy-14.ko"; fi
+  rm -rf build/vunix
+fi
+mkdir -p "$OUT/ventoy"
+cat > "$OUT/ventoy/README.txt" <<'EOF'
+Ventoy runtime is embedded in each grubfm binary's memdisk (/boot/ventoy);
+no external ventoy folder is needed for ISO/img/wim/vhd/vhdx boot.
+For Windows WIM/VHDX boot you still need Microsoft boot plugins
+(bootmgr / BCD) -- put them in a /ventoy folder at the root of the
+partition holding the image, same as official Ventoy.
+EOF
+
+# --- self-built ventoy.mod (grubfm vlnk patch, see build-ventoy-mod.sh) --
+# Stock Aromatic ventoy.mod never emits hint.ventoy.0.vlnk=1 in the unix
+# flow, so geom_ventoy rejects non-official disks (OPNsense mountroot
+# error 19). Rebuild from source and override per platform below; if the
+# rebuild fails (e.g. no aarch64 cross gcc), warn loudly and keep stock.
+if [ -d ../aromatic-grub/grub-core/ventoy ]; then
+  ./build-ventoy-mod.sh || echo "WARNING: ventoy.mod rebuild failed, stock modules will be used (OPNsense Legacy broken)"
+fi
+override_ventoy_mod() { # $1 platform, $2 dest dir
+  if [ -f "ventoy-mods/$1/ventoy.mod" ]; then
+    cp "ventoy-mods/$1/ventoy.mod" "$2/"
+    echo "   ventoy.mod: self-built ($1)"
+  else
+    echo "   WARNING: ventoy.mod stock ($1), vlnk patch missing"
+  fi
+}
+
+# Boot tree: always sync scripts/hooks from the original line so the
+# two lines cannot drift (Aromatic legacy OpenWrt hook missed the
+# selfmod/exfat-fuse update and broke on exFAT hosts, 2026-12-31).
+# Aromatic overlays: zh lang, marker, ventoy.cfg.
+mkdir -p build/boot
+cp -r "$FM/boot/grubfm" build/boot/
+cp boot/grubfm/lang.sh boot/grubfm/vtoy-aromatic.marker build/boot/grubfm/
+cp boot/grubfm/rules/ventoy.cfg build/boot/grubfm/rules/ 2>/dev/null || true
+rm -rf build/boot/grubfm/x86_64-efi
+# Embed Ventoy runtime into the memdisk at /boot/ventoy so the ventoy
+# boot entry works without an external ventoy folder on any partition.
+cp -r "$RUNTIME_DIR" build/boot/ventoy
+# locale: grub .mo + fm translations (zh_CN), else zh.gmo not found noise
+mkdir -p build/boot/grubfm/locale/fm
+cp grub-aromatic/grub/locale/*.mo build/boot/grubfm/locale/ 2>/dev/null || cp $FM/grub/locale/*.mo build/boot/grubfm/locale/
+for po in $FM/lang/*/fm.po; do d=$(basename $(dirname $po)); msgfmt $po -o build/boot/grubfm/locale/fm/$d.mo 2>/dev/null || true; done
+cp $FM/lang/zh_CN/lang.sh build/boot/grubfm/
+
+
+# Prune embedded Ventoy runtime per arch (see orig build.sh): drop mips64
+# and other-arch cpio/consumer sets; common runtime files stay everywhere.
+reset_ventoy() { # $1 = x64|ia32|aa64|x86
+  rm -rf build/boot/ventoy
+  cp -r "$RUNTIME_DIR" build/boot/ventoy
+  local v=build/boot/ventoy
+  rm -f $v/ventoy_mips64.cpio
+  case "$1" in
+    x64)
+      rm -f $v/ventoy_arm64.cpio $v/ventoy_aa64.efi $v/udf_aa64.efi \
+            $v/iso9660_aa64.efi $v/vtoyutil_aa64.efi $v/ventoy_ia32.efi \
+            $v/udf_ia32.efi $v/iso9660_ia32.efi $v/vtoyutil_ia32.efi ;;
+    ia32)
+      rm -f $v/ventoy_arm64.cpio $v/ventoy_aa64.efi $v/udf_aa64.efi \
+            $v/iso9660_aa64.efi $v/vtoyutil_aa64.efi $v/ventoy_x64.efi \
+            $v/udf_x64.efi $v/iso9660_x64.efi $v/vtoyutil_x64.efi ;;
+    aa64)
+      rm -f $v/ventoy_x86.cpio $v/ventoy_x64.efi $v/udf_x64.efi \
+            $v/iso9660_x64.efi $v/vtoyutil_x64.efi $v/ventoy_ia32.efi \
+            $v/udf_ia32.efi $v/iso9660_ia32.efi $v/vtoyutil_ia32.efi \
+            $v/vtoyjump32.exe $v/vtoyjump64.exe ;;
+    x86)
+      rm -f $v/ventoy_arm64.cpio $v/ventoy_aa64.efi $v/udf_aa64.efi \
+            $v/iso9660_aa64.efi $v/vtoyutil_aa64.efi ;;
+  esac
+}
+
+pack_memdisk() { # $1 = output xz path
+  (cd build && find ./boot | cpio -o -H newc --quiet | xz -9 -e > "$1")
+}
+
+build_efi() { # $1 arch dir, $2 platform, $3 output efi
+  local arch=$1 plat=$2 out=$3
+  echo "== $plat"
+  reset_ventoy "$arch"
+  mkdir -p "build/boot/grubfm/$plat"
+  for m in $(cat "$FM/arch/$arch/optional.lst") ventoy; do
+    cp "$AGRUB/$plat/$m.mod" "build/boot/grubfm/$plat/"
+  done
+  override_ventoy_mod "$plat" "build/boot/grubfm/$plat"
+  cp "$FM/arch/$arch"/*.xz build/boot/grubfm/
+  pack_memdisk ../memdisk.xz.tmp
+  mv memdisk.xz.tmp build/memdisk.xz
+  rm -rf "build/boot/grubfm/$plat" build/boot/grubfm/*.xz
+  # explorer/install/wimboot xz were only for memdisk; restore hook xz removed by glob
+  cp $FM/boot/grubfm/batocera-hook.xz $FM/boot/grubfm/openwrt-hook.xz build/boot/grubfm/ 2>/dev/null || true
+  local modules
+  modules=$(cat "$FM/arch/$arch/builtin.lst" | tr " " "\n" | grep -vx part_apple | tr "\n" " ")
+  "$MKIMAGE" -m ./build/memdisk.xz -d "$AGRUB/$plat" -p "(memdisk)/boot/grubfm" \
+    -c config.cfg -o "$OUT/$out" -O "$plat" $modules
+  rm build/memdisk.xz
+}
+
+build_efi x64  x86_64-efi grubfmx64.efi
+build_efi ia32 i386-efi   grubfmia32.efi
+build_efi aa64 arm64-efi  grubfmaa64.efi
+
+echo "== i386-multiboot (elf)"
+reset_ventoy x86
+mkdir -p build/boot/grubfm/i386-multiboot
+for m in $(cat "$FM/arch/multiboot/optional.lst") ventoy; do
+  cp "$AGRUB/i386-multiboot/$m.mod" build/boot/grubfm/i386-multiboot/
+done
+override_ventoy_mod i386-multiboot build/boot/grubfm/i386-multiboot
+cp "$FM/arch/multiboot"/*.xz build/boot/grubfm/
+cp "$FM/arch/multiboot/memdisk" "$FM/arch/multiboot/grub.exe" build/boot/grubfm/
+pack_memdisk ../memdisk.xz.tmp && mv memdisk.xz.tmp build/memdisk.xz
+rm -rf build/boot/grubfm/i386-multiboot build/boot/grubfm/*.xz \
+       build/boot/grubfm/memdisk build/boot/grubfm/grub.exe
+cp $FM/boot/grubfm/batocera-hook.xz $FM/boot/grubfm/openwrt-hook.xz build/boot/grubfm/ 2>/dev/null || true
+# Aromatic i386-multiboot lacks biosdisk/chain/ntldr/vbe: drop from builtin list
+modules=$(cat "$FM/arch/multiboot/builtin.lst" | tr ' ' '\n' | grep -vx -e part_apple -e biosdisk -e chain -e ntldr -e vbe | tr '\n' ' ')
+"$MKIMAGE" -m ./build/memdisk.xz -d "$AGRUB/i386-multiboot" -p "(memdisk)/boot/grubfm" \
+  -c config.cfg -o "$OUT/grubfm.elf" -O i386-multiboot $modules
+rm build/memdisk.xz
+
+echo "== i386-pc (pc iso)"
+reset_ventoy x86
+# Aromatic ships no cdboot.img; reuse original repo cdboot.img (El Torito loader for core.img)
+builtin=$(cat "$FM/arch/legacy/builtin.lst")
+mkdir -p build/boot/grubfm/i386-pc
+for m in $(cat "$FM/arch/legacy/insmod.lst") $(cat "$FM/arch/legacy/optional.lst") ventoy drivemap; do
+  cp "$AGRUB/i386-pc/$m.mod" build/boot/grubfm/i386-pc/
+done
+override_ventoy_mod i386-pc build/boot/grubfm/i386-pc
+cp "$FM/arch/legacy/insmod.lst" build/boot/grubfm/
+cp "$FM/arch/multiboot"/*.xz build/boot/grubfm/
+cp "$FM/arch/multiboot/memdisk" "$FM/arch/multiboot/grub.exe" build/boot/grubfm/
+(cd build && find ./boot | cpio -o -H newc --quiet | xz -9 -e > ./fm.loop)
+rm -rf build/boot
+"$MKIMAGE" -d "$AGRUB/i386-pc" -p "(memdisk)/boot/grubfm" \
+  -c "$FM/arch/legacy/config.cfg" -o ./build/core.img -O i386-pc $builtin
+cat "$FM/grub/i386-pc/cdboot.img" build/core.img > build/fmldr
+rm build/core.img
+touch build/ventoy.dat
+xorriso -as mkisofs -l -R -hide-joliet boot.catalog -b fmldr -no-emul-boot \
+  -allow-lowercase -boot-load-size 4 -boot-info-table -o "$OUT/grubfm_pc.iso" build
+rm -f build/fm.loop build/fmldr
+
+echo "== i386-pc preloader (iso + multiarch iso)"
+builtin=$(cat "$FM/arch/legacy/preloader.lst")
+"$MKIMAGE" -d "$AGRUB/i386-pc" -p "(cd)/boot/grub" \
+  -c "$FM/arch/legacy/preloader.cfg" -o ./build/core.img -O i386-pc $builtin
+cat "$FM/grub/i386-pc/cdboot.img" build/core.img > build/fmldr
+rm build/core.img
+cp "$OUT/grubfm.elf" build/
+touch build/ventoy.dat
+xorriso -as mkisofs -l -R -hide-joliet boot.catalog -b fmldr -no-emul-boot \
+  -allow-lowercase -boot-load-size 4 -boot-info-table -o "$OUT/grubfm.iso" build
+
+efi_bytes=$(( $(stat -c%s "$OUT/grubfmx64.efi") + $(stat -c%s "$OUT/grubfmia32.efi") ))
+efi_mb=$(( efi_bytes / 1048576 + 4 ))
+dd if=/dev/zero of=build/efi.img bs=1M count=$efi_mb 2>/dev/null
+mkfs.vfat build/efi.img >/dev/null
+mmd -i build/efi.img ::EFI ::EFI/BOOT
+mcopy -i build/efi.img "$OUT/grubfmx64.efi" ::EFI/BOOT/BOOTX64.EFI
+mcopy -i build/efi.img "$OUT/grubfmia32.efi" ::EFI/BOOT/BOOTIA32.EFI
+xorriso -as mkisofs -l -R -hide-joliet boot.catalog -b fmldr -no-emul-boot \
+  -allow-lowercase -boot-load-size 4 -boot-info-table \
+  -eltorito-alt-boot -e efi.img -no-emul-boot -o "$OUT/grubfm_multiarch.iso" build
+
+rm -rf build
+cp README-AROMATIC.md "$OUT/"
+ls -lh "$OUT"

@@ -1,0 +1,5 @@
+exfat fatfs
+fat12 fatfs
+fat16 fatfs
+fat32 fatfs
+ntfs ntfs3g

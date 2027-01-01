@@ -1,0 +1,65 @@
+#!/bin/sh
+# grubfm hook init for Alpine Linux ISO files.
+#
+# Installed as /init in the Alpine initramfs by distro/alpine.sh
+# (mkinitrd renames the stock init to /alpi). The stock init
+# finds the apks boot repository and the modloop image by scanning
+# mounted block devices under /media, which fails when the ISO is
+# merely a file on a host partition. So: mount the host partition
+# (grubfm_uuid=<uuid>) and loop-mount the ISO file
+# (grubfm_iso=<path on that partition>) at /media/cdrom first, then
+# hand over to the stock init, which then sees a normal boot medium.
+# On any failure we still exec the stock init (it will drop to its
+# recovery shell / use a network repository if one was configured).
+
+/bin/busybox mkdir -p /proc /sys /dev /media/cdrom /media/grubfm-host
+/bin/busybox mount -t proc proc /proc 2>/dev/null
+/bin/busybox mount -t sysfs sysfs /sys 2>/dev/null
+/bin/busybox mount -t devtmpfs devtmpfs /dev 2>/dev/null
+/bin/busybox --install -s 2>/dev/null
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+
+grubfm_uuid=""
+grubfm_iso=""
+modules_opt=""
+for opt in $(cat /proc/cmdline); do
+	case "$opt" in
+	grubfm_uuid=*) grubfm_uuid="${opt#grubfm_uuid=}" ;;
+	grubfm_iso=*) grubfm_iso="${opt#grubfm_iso=}" ;;
+	modules=*) modules_opt="${opt#modules=}" ;;
+	esac
+done
+
+if [ -n "$grubfm_uuid" ] && [ -n "$grubfm_iso" ]; then
+	echo "grubfm: mounting Alpine ISO $grubfm_iso (host UUID $grubfm_uuid)"
+	# Storage + filesystem drivers. The initramfs ships ext4/vfat;
+	# exfat/ntfs may not be present, modprobe failures are ignored.
+	modprobe -a $(echo "$modules_opt" | tr ',' ' ') \
+		loop isofs squashfs ext4 vfat \
+		sd_mod sr_mod usb-storage uas ahci nvme \
+		virtio_blk virtio_scsi virtio_pci xhci-pci ehci-pci
+	host_dev=""
+	i=0
+	while [ $i -lt 50 ]; do
+		host_dev=$(findfs "UUID=$grubfm_uuid" 2>/dev/null)
+		[ -n "$host_dev" ] && [ -b "$host_dev" ] && break
+		host_dev=""
+		i=$((i + 1))
+		sleep 0.2
+	done
+	if [ -n "$host_dev" ] &&
+		mount -o ro "$host_dev" /media/grubfm-host &&
+		mount -o loop,ro "/media/grubfm-host$grubfm_iso" /media/cdrom; then
+		echo "grubfm: Alpine ISO mounted at /media/cdrom"
+	else
+		echo "grubfm: WARNING: could not mount $grubfm_iso from $host_dev"
+		echo "grubfm: (ISO must be on an ext*/FAT partition for Alpine)"
+	fi
+fi
+
+# Hand proc/sys back to the stock init (it mounts them itself and
+# complains about stacked mounts); keep the /media mounts.
+umount /proc 2>/dev/null
+umount /sys 2>/dev/null
+
+exec /alpi "$@"

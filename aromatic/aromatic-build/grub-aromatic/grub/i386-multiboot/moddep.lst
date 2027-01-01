@@ -1,0 +1,335 @@
+videotest: font gfxmenu video
+setkey: extcmd
+odc: archelp
+loopback: extcmd
+ini: extcmd
+gcry_des: crypto
+macho:
+memrw: extcmd relocator
+terminfo: extcmd
+f2fs: fshelp
+gcry_sm3: crypto gcry_hwfeatures gcry_sha512
+conv: extcmd
+part_gpt:
+romfs: fshelp
+aout:
+read: extcmd
+gcry_sm4: crypto gcry_hwfeatures
+gcry_arcfour: crypto
+tftp: net
+newc: archelp extcmd
+minix2_be:
+afsplitter: crypto
+lzfse:
+elf:
+videotest_checksum: font functional_test video_fb
+password_pbkdf2: crypto gcry_sha512 normal pbkdf2
+gcry_seed: crypto
+pcidump: extcmd pci
+bsd: aout boot cpuid crypto elf extcmd gcry_md5 gzio mmap relocator serial video
+version:
+sfs: fshelp
+reiserfs: fshelp
+part_sunpc:
+zstd:
+gfxmenu: bitmap bitmap_scale font gfxterm normal trig video video_colors
+backtrace:
+jfs:
+help: extcmd normal
+configfile: normal
+cbls: cbtable
+gfxterm_menu: gfxmenu
+gcry_idea: crypto
+map: boot extcmd mmap normal relocator
+tr: extcmd
+shift_test: functional_test
+crypto_cipher_mode_test: crypto functional_test
+ohci: boot cs5536 pci usb
+afs: fshelp
+spkmodem: terminfo
+search_part_label: gpt
+usb_keyboard: keylayouts usb
+xzio: crypto
+syslinuxcfg: extcmd normal
+gcry_gost28147: crypto mpi
+search_fs_file:
+mldsa_test: functional_test gcry_pubkey_dilithium pubkey
+wrmsr:
+usbms: scsi usb
+test_blockarg: extcmd normal
+increment:
+gcry_pubkey_dilithium: crypto mpi pubkey
+true:
+affs: fshelp
+iso9660: fshelp
+gptprio: extcmd gpt
+exfat: fshelp
+smbios: extcmd procfs
+setjmp_test: functional_test setjmp
+disk:
+gfxterm: font video
+xfs: fshelp
+testspeed: extcmd normal
+lynxfs: fshelp
+cpio_be: archelp
+functional_test: extcmd video video_fb
+gptrepair: gpt
+bswap_test: functional_test
+sleep: extcmd normal
+memdisk:
+gcry_rijndael: crypto gcry_hwfeatures mpi
+mdraid09_be: diskfilter
+gettext:
+gcry_sha1: crypto gcry_hwfeatures gcry_sha512
+hfspluscomp: gzio hfsplus
+cmp: extcmd
+offsetio:
+file: elf extcmd macho offsetio
+random: hexdump
+usbserial_usbdebug: serial usb usbserial_common
+video_colors:
+morse:
+argon2_test: argon2 functional_test
+usb: pci
+gdb: backtrace serial
+halt: acpi pci
+hashsum: crypto extcmd normal
+stat: extcmd mmap normal
+rsa_sexp_test: functional_test gcry_rsa pubkey
+gfxterm_background: bitmap bitmap_scale extcmd gfxterm video video_colors
+gcry_dsa: crypto mpi pubkey
+search_fs_uuid:
+keystatus: extcmd
+dsa_sexp_test: functional_test gcry_dsa pubkey
+geli: crypto cryptodisk gcry_sha256 gcry_sha512 pbkdf2
+linux: boot mmap relocator video
+rdmsr: extcmd
+part_sun:
+cbtable:
+argon2: gcry_kdf
+pbkdf2_test: functional_test gcry_sha1 gcry_sha256 gcry_sha512 pbkdf2
+video_bochs: pci video video_fb
+bufio:
+usbserial_ftdi: serial usb usbserial_common
+lua: datetime extcmd mmap normal setjmp
+cpuid: extcmd
+hdparm: extcmd hexdump
+bfs: fshelp
+gcry_blowfish: crypto
+test:
+nilfs2: fshelp
+apfs: fshelp gzio libzbitmap lzfse
+gcry_rsa: crypto mpi pubkey
+search_disk_uuid: gpt
+cryptodisk: crypto extcmd key_protector procfs
+nativedisk:
+minicmd:
+signature_test: functional_test procfs
+ata: scsi
+libzbitmap:
+key_protector:
+ntboot: extcmd map wimboot
+uuid: extcmd
+udf: fshelp
+gzio: gcry_crc
+gcry_aria: crypto gcry_hwfeatures
+xnu_uuid: gcry_md5
+uhci: pci usb
+pata: ata pci
+mul_test: functional_test
+adler32: crypto
+terminal:
+div:
+ehci: boot cs5536 pci usb
+crypto:
+gcry_stribog: crypto gcry_sha512
+part_bsd: part_msdos
+cs5536: pci
+luks2: afsplitter argon2 crypto cryptodisk json pbkdf2
+ventoy: boot btrfs crypto datetime elf ext2 extcmd fat font fshelp gcry_md5 gcry_sha1 hashsum iso9660 linux normal reboot udf video wimboot
+gcry_sha512: crypto gcry_hwfeatures
+gcry_keccak: crypto gcry_hwfeatures
+efiemu: acpi cpuid crypto gcry_crc smbios
+password: crypto normal
+fshelp:
+sleep_test: datetime functional_test
+iorw: extcmd
+xnu: bitmap bitmap_scale boot efiemu extcmd macho mmap random relocator video
+mmap:
+exfctest: functional_test
+zfsinfo: zfs
+ldm: diskfilter part_gpt part_msdos
+cmostest:
+eval: normal
+gcry_gostr3411_94: crypto gcry_gost28147 gcry_sha512
+part_dvh:
+blocklist: extcmd
+nes: extcmd video
+ext2: fshelp
+password_argon2: argon2 crypto normal
+net: boot bufio datetime priority_queue
+part_acorn:
+tls: datetime net random
+videoinfo: bitmap bitmap_scale extcmd font gfxmenu video
+btrfs: extcmd gzio lzopio raid6rec zstd
+lsmmap:
+strtoull_test: functional_test
+mbinfo:
+erofs: fshelp
+bitmap:
+multiboot: boot elf linux mmap net relocator video
+ntfs: fshelp
+wimboot: extcmd map normal procfs xzio
+gcry_crc: crypto gcry_hwfeatures
+png: bitmap bufio
+nvme: boot pci
+json:
+jpeg: bitmap bufio
+dd: disk extcmd normal
+macbless: disk
+div_test: div functional_test
+parttool: normal
+regexp: extcmd normal
+usbserial_pl2303: serial usb usbserial_common
+cpio: archelp
+memmove_bench:
+gcry_rmd160: crypto gcry_sha512
+fat: fshelp
+fb: archelp
+lz4:
+ufs1_be:
+getkey: extcmd read
+archelp:
+gcry_salsa20: crypto
+nttools:
+mfa: crypto extcmd key_protector
+asn1_test: asn1 functional_test
+grubfm: conv extcmd font gfxmenu ini normal video
+zfs: gzio zstd
+raid6rec: diskfilter
+search_part_uuid: gpt
+http: net tls
+minix2:
+mda_text:
+lsacpi: acpi extcmd
+fixed_vdi:
+datehook: datetime
+bitmap_scale: bitmap
+loadenv: disk extcmd
+probe: extcmd
+minix3:
+tar: archelp
+hfs: fshelp
+boot:
+procfs: archelp
+keylayouts:
+progress: normal
+kernel:
+usbtest: usb
+vhd:
+acpi: extcmd mmap procfs
+relocator: mmap
+tga: bitmap bufio
+reboot: extcmd halt relocator
+geometry: extcmd
+serial: extcmd pci terminfo
+zfscrypt: crypto extcmd gcry_rijndael gcry_sha1 pbkdf2 zfs
+dm_nv: diskfilter
+cmp_test: functional_test
+asn1:
+luks: afsplitter crypto cryptodisk pbkdf2
+font: bufio video
+gpt: crypto disk gcry_crc
+raid5rec: diskfilter
+crc64: crypto
+datetime:
+ctz_test: functional_test
+video:
+crc:
+sortlib:
+pci:
+cbmemc: cbtable normal terminfo
+zstdio: zstd
+ps2mouse: boot keylayouts
+gcry_hwfeatures: crypto
+cmosdump:
+hfsplus: fshelp
+gcry_cast5: crypto
+commandline: normal
+alias:
+virtionet: boot net pci
+extcmd:
+squash4: fshelp gzio lzopio xzio
+part_plan:
+minix_be:
+gcry_whirlpool: crypto gcry_sha512
+refs: fshelp lz4 zstd
+gcry_tiger: crypto gcry_sha512
+search: extcmd search_disk_uuid search_fs_file search_fs_uuid search_label search_part_label search_part_uuid
+lspci: extcmd pci
+cbtime: cbtable
+video_fb:
+minix3_be:
+trig:
+msdospart: disk parttool
+gcry_twofish: crypto gcry_hwfeatures
+priority_queue:
+plainmount: crypto cryptodisk extcmd
+part_dfly:
+expr: div extcmd
+gcry_blake2: crypto gcry_hwfeatures
+xnu_uuid_test: functional_test
+diskfilter:
+testload:
+part_apple:
+hexdump: extcmd
+date: datetime extcmd
+gcry_sha256: crypto gcry_hwfeatures gcry_sha512
+pbkdf2: crypto
+qnx4: fshelp
+ls: datetime extcmd normal
+usbserial_common: serial usb
+fatfs: datetime disk
+ntfscomp: ntfs
+lzopio: crypto
+qnx6: fshelp
+video_cirrus: pci video video_fb
+hello: extcmd
+scsi:
+partnew: disk extcmd
+linux16: boot linux mmap relocator video
+cat: extcmd
+ahci: ata boot pci
+normal: boot bufio crypto datetime extcmd gettext net terminal
+pgp: crypto extcmd gcry_sha1 mpi pubkey
+ufs1:
+mdraid09: diskfilter
+lvm: diskfilter
+cbfs: archelp
+gcry_kdf: crypto gcry_blake2
+ufs2:
+time:
+setpci: extcmd pci
+gptsync: disk
+xhci: pci usb
+search_label:
+gcry_rfc2268: crypto
+multiboot2: acpi boot elf linux mmap net relocator video
+setjmp:
+mdraid1x: diskfilter
+mpi: crypto gcry_keccak
+ntfs3g: datetime disk
+play:
+part_amiga:
+minix:
+echo: extcmd normal
+gcry_serpent: crypto
+gcry_md4: crypto gcry_sha512
+argon2_ref:
+gcry_md5: crypto gcry_sha512
+pubkey: crypto mpi
+gcry_camellia: crypto gcry_hwfeatures
+at_keyboard: boot keylayouts
+part_msdos:
+bmp: bitmap bufio
+all_video: video_bochs video_cirrus

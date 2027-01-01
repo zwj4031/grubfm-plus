@@ -1,0 +1,22 @@
+[type]
+icon = img
+boot = ventoy.sh
+display = 1
+
+[0]
+menu = ventoy.sh
+title = "Boot via Ventoy"
+icon = iso
+enable = all
+
+[1]
+menu = vhd/ntboot.sh
+title = "Boot Windows NT6.x VHD/VHDX (NTBOOT)"
+icon = img
+enable = all
+
+[2]
+menu = vhd/map.sh
+title = "Boot VHD (map)"
+icon = img
+enable = all

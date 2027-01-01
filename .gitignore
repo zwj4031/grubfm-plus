@@ -1,0 +1,16 @@
+# 构建产物
+*.efi
+*.iso
+*.elf
+memdisk.xz
+build/
+out/
+iso-root/
+runtime/
+build-ventoy-mod/
+build-search-mod/
+build-efivar-mod/
+.ventoy-full/
+__pycache__/
+*.pyc
+*.log

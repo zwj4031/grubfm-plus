@@ -1,0 +1,7 @@
+depends tpm_record_pcrs tss2
+depends tpm2_key_protector tss2
+depends getenv efivar
+depends setenv efivar
+depends gfxterm_menu gfxmenu
+depends bli part_gpt
+
