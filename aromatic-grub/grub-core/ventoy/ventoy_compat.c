@@ -618,6 +618,18 @@ ventoy_compat_env_get (const char *name)
 {
   const char *value;
 
+  /* The EFI consumer (ventoy_x64.efi) asks for this through the
+     env_param callback and refuses to boot ("NOT a standard Ventoy
+     device", exit after 10s) unless it reads exactly "0".  Official
+     Ventoy sets it from vt_load_part_table's official-layout check;
+     grubfm intentionally boots images from ordinary partitions, and
+     ventoy_boot_source_disk() already validated the source disk.
+     Answer "0" unconditionally here so a stale/nonzero value left in
+     the GRUB environment (e.g. an earlier vt_load_part_table in the
+     same session) cannot poison the consumer. */
+  if (name && grub_strcmp (name, "VTOY_CHKDEV_RESULT_STRING") == 0)
+    return (void *) "0";
+
   if (name && g_ventoy_menu_lang_read_hook
       && grub_strncmp (name, "VTLANG_", 7) == 0)
     return (void *) g_ventoy_menu_lang_read_hook (NULL, name);

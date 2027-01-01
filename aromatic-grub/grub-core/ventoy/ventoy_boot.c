@@ -660,6 +660,10 @@ ventoy_boot_launch_efi (const char *runtime, int windows, int udf)
       if (err)
         goto out;
     }
+  /* Re-assert right before chainloading the consumer: it checks
+     VTOY_CHKDEV_RESULT_STRING == "0" via the env_param callback. */
+  grub_env_set ("VTOY_CHKDEV_RESULT_STRING", "0");
+  grub_env_export ("VTOY_CHKDEV_RESULT_STRING");
   err = ventoy_boot_ready ("chainloader");
   if (err)
     goto out;
@@ -884,6 +888,8 @@ ventoy_boot_launch_chain (const char *runtime, const char *device,
      chainloading the consumer. */
   if (device && *device)
     grub_env_set ("root", device);
+  grub_env_set ("VTOY_CHKDEV_RESULT_STRING", "0");
+  grub_env_export ("VTOY_CHKDEV_RESULT_STRING");
   err = ventoy_boot_ready ("chainloader");
   if (err)
     goto out;
