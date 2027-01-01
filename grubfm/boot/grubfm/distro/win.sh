@@ -7,7 +7,7 @@ fi;
 
 function win_isoboot {
   set lang=en_US;
-  terminal_output console;
+  # keep gfxterm: switching to console collapses GOP on some firmware -> PE black screen
   set installiso="${grubfm_path}";
   tr --set=installiso "/" "\\";
   loopback -m envblk ${prefix}/null.cpio;

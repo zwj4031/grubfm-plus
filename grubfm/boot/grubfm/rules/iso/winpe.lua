@@ -82,7 +82,7 @@ local function gen_wimboot (wim)
   local platform = grub.getenv ("grub_platform")
   local iso_path = string.match (grub.getenv ("grubfm_file"), "^%([%w,]+%)(.*)$")
   local cmd = "set installiso=\"" .. iso_path .. "\"\n" ..
-        "terminal_output console\n" ..
+        
         "set lang=en_US\n" ..
         "tr --set=installiso \"/\" \"\\\\\"\n" ..
         "loopback -m envblk ${prefix}/null.cpio\n" ..

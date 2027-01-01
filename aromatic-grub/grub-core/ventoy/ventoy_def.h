@@ -73,7 +73,10 @@ typedef grub_packed_guid_t ventoy_guid;
 #define vtoy_to_upper(c) (((char)(c) >= 'a' && (char)(c) <= 'z') ? ((char)(c) - 'a' + 'A') : (char)(c))
 
 #define VENTOY_CMD_RETURN(err)  grub_errno = (err); return (err)
-#define VENTOY_FILE_TYPE    (GRUB_FILE_TYPE_NO_DECOMPRESS | GRUB_FILE_TYPE_LINUX_INITRD)
+/* No LINUX_INITRD: that type makes the shim_lock verifier
+   verify every read via the shim protocol; booted without shim
+   (Secure Boot on, direct boot) it fails 'shim protocol not found'. */
+#define VENTOY_FILE_TYPE    (GRUB_FILE_TYPE_NO_DECOMPRESS)
 
 #define ventoy_env_op1(op, a) grub_env_##op(a)
 #define ventoy_env_op2(op, a, b) grub_env_##op((a), (b))

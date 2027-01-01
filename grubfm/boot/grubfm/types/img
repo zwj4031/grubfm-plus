@@ -9,39 +9,45 @@ icon = iso
 enable = all
 
 [1]
+menu = ventoy-text.sh
+title = "Boot via Ventoy (text mode)"
+icon = iso
+enable = all
+
+[2]
 menu = img/fdd.sh
 title = "Boot Floppy Image (map)"
 icon = img
 enable = all
 
-[2]
+[3]
 menu = img/hdd.sh
 title = "Boot Hard Drive Image (map)"
 icon = img
 enable = all
 
-[3]
+[4]
 menu = img/batocera.sh
 condition = img/batocera_test.sh
 title = "Boot Batocera Image (img)"
 icon = gnu-linux
 enable = all
 
-[4]
+[5]
 menu = img/batocera_verbose.sh
 condition = img/batocera_test.sh
 title = "Boot Batocera Image (img, verbose)"
 icon = gnu-linux
 enable = all
 
-[5]
+[6]
 menu = img/openwrt.sh
 condition = img/openwrt_test.sh
 title = "Boot OpenWrt Image (img)"
 icon = gnu-linux
 enable = all
 
-[6]
+[7]
 menu = img/openwrt_failsafe.sh
 condition = img/openwrt_test.sh
 title = "Boot OpenWrt Image (img, failsafe)"

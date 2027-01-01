@@ -13,18 +13,22 @@ unset vtoy_rt_path;
 # prefer it so no external ventoy folder is needed. Fall back to a
 # /ventoy folder at some partition root. The search is wrapped in an
 # if-condition so a miss does not print a search.c error line.
-if [ -n "${vtoy_mod_ok}" -a -f ${prefix}/../ventoy/ventoy.cpio ];
+# Prefer a runtime on a real partition: chainloading the EFI consumer
+# from (memdisk) makes chain.mod build a bogus device path (it falls
+# back to net resolve -> 'no server specified' on machines without a
+# configured net device).  Embedded memdisk runtime is the fallback.
+if [ -n "${vtoy_mod_ok}" ];
 then
-  regexp --set=1:vtoy_prefix_dev '^\(([^)]*)\)' "${prefix}";
-  set vtoy_rt_dev="${vtoy_prefix_dev}";
-  set vtoy_rt_path="(${vtoy_prefix_dev})/boot/ventoy";
-elif [ -n "${vtoy_mod_ok}" ];
-then
-  # nested if: original-line GRUB script parser rejects && in conditions
   if search --file -q -n --set=vtoy_rt_dev /ventoy/ventoy.cpio;
   then
     set vtoy_rt_path="(${vtoy_rt_dev})/ventoy";
   fi;
+fi;
+if [ -z "${vtoy_rt_path}" -a -n "${vtoy_mod_ok}" -a -f ${prefix}/../ventoy/ventoy.cpio ];
+then
+  regexp --set=1:vtoy_prefix_dev '^\(([^)]*)\)' "${prefix}";
+  set vtoy_rt_dev="${vtoy_prefix_dev}";
+  set vtoy_rt_path="(${vtoy_prefix_dev})/boot/ventoy";
 fi;
 unset vtoy_ext;
 regexp --set=1:vtoy_ext '\.([^./]*)$' "${grubfm_path}";

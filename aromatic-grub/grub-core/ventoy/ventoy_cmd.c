@@ -524,7 +524,7 @@ static int ventoy_load_efiboot_template(char **buf, int *datalen, int *direntoff
     char *data = NULL;
     grub_uint32_t offset;
 
-    file = ventoy_grub_file_open(GRUB_FILE_TYPE_LINUX_INITRD, "%s/ventoy/ventoy_efiboot.img.xz", ventoy_get_env("vtoy_efi_part"));
+    file = ventoy_grub_file_open(GRUB_FILE_TYPE_NONE, "%s/ventoy/ventoy_efiboot.img.xz", ventoy_get_env("vtoy_efi_part"));
     if (file == NULL)
     {
         debug("failed to open file <%s>\n", "ventoy_efiboot.img.xz");
@@ -545,7 +545,7 @@ static int ventoy_load_efiboot_template(char **buf, int *datalen, int *direntoff
     grub_snprintf(exec, sizeof(exec), "loopback efiboot mem:0x%llx:size:%d", (ulonglong)(ulong)data, len);
     grub_script_execute_sourcecode(exec);
 
-    file = grub_file_open("(efiboot)/EFI/BOOT/BOOTX64.EFI", GRUB_FILE_TYPE_LINUX_INITRD);    
+    file = grub_file_open("(efiboot)/EFI/BOOT/BOOTX64.EFI", GRUB_FILE_TYPE_NONE);    
     offset = (grub_uint32_t)grub_iso9660_get_last_file_dirent_pos(file);
     grub_file_close(file);
     
@@ -1139,7 +1139,7 @@ static grub_err_t ventoy_cmd_concat_efi_iso(grub_extcmd_context_t ctxt, int argc
     
     debug("efiboot template len:%d offset:%d\n", len, offset);
 
-    file = ventoy_grub_file_open(GRUB_FILE_TYPE_LINUX_INITRD, "%s", args[0]);
+    file = ventoy_grub_file_open(GRUB_FILE_TYPE_NONE, "%s", args[0]);
     if (file == NULL)
     {
         debug("failed to open file <%s>\n", args[0]);
@@ -1267,7 +1267,7 @@ static grub_err_t ventoy_cmd_load_file_to_mem(grub_extcmd_context_t ctxt, int ar
     }
     else
     {
-        type = GRUB_FILE_TYPE_LINUX_INITRD;
+        type = GRUB_FILE_TYPE_NONE;
     }
 
     file = ventoy_grub_file_open(type, "%s", args[1]);

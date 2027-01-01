@@ -121,8 +121,11 @@ grub_efi_init (void)
    * verification of chainloaded images is still handled by the
    * shim_lock verifier below.
    */
-  if (grub_efi_get_secureboot () == GRUB_EFI_SECUREBOOT_MODE_ENABLED)
-    grub_shim_lock_verifier_setup ();
+  /* grubfm: do NOT register the shim_lock verifier either.  When
+     booted directly (no shim in the chain) its write hook fails
+     every verified read with 'shim protocol not found', breaking
+     chainload/wim boot under Secure Boot.  sbpolicy handles the
+     firmware security policy side. */
 
   grub_efi_system_table->boot_services->set_watchdog_timer (0, 0, 0, NULL);
 

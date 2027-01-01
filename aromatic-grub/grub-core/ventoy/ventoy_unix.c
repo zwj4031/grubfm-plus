@@ -479,7 +479,7 @@ grub_err_t ventoy_cmd_unix_freebsd_ver(grub_extcmd_context_t ctxt, int argc, cha
     (void)argc;
     (void)args;
 
-    file = ventoy_grub_file_open(GRUB_FILE_TYPE_LINUX_INITRD, "%s", args[0]);
+    file = ventoy_grub_file_open(GRUB_FILE_TYPE_NONE, "%s", args[0]);
     if (!file)
     {
         debug("Failed to open file %s\n", args[0]);
@@ -555,7 +555,7 @@ grub_err_t ventoy_cmd_unix_freebsd_ver_elf(grub_extcmd_context_t ctxt, int argc,
         goto out;
     }
 
-    elf = grub_elf_open(args[0], GRUB_FILE_TYPE_LINUX_INITRD);
+    elf = grub_elf_open(args[0], GRUB_FILE_TYPE_NONE);
     if (!elf)
     {
         debug("Failed to open file %s\n", args[0]);
@@ -735,7 +735,7 @@ grub_err_t ventoy_cmd_unix_replace_grub_conf(grub_extcmd_context_t ctxt, int arg
         return 1;
     }
 
-    file = ventoy_grub_file_open(GRUB_FILE_TYPE_LINUX_INITRD, "(loop)/%s", confile);
+    file = ventoy_grub_file_open(GRUB_FILE_TYPE_NONE, "(loop)/%s", confile);
     if (!file)
     {
         debug("Failed to open %s \n", confile);
@@ -833,7 +833,7 @@ grub_err_t ventoy_cmd_unix_replace_conf(grub_extcmd_context_t ctxt, int argc, ch
         return 1;
     }
 
-    file = ventoy_grub_file_open(GRUB_FILE_TYPE_LINUX_INITRD, "(loop)/%s", confile);
+    file = ventoy_grub_file_open(GRUB_FILE_TYPE_NONE, "(loop)/%s", confile);
     if (!file)
     {
         debug("Failed to open %s \n", confile);
@@ -915,7 +915,7 @@ grub_err_t ventoy_cmd_unix_replace_ko(grub_extcmd_context_t ctxt, int argc, char
         return 1;
     }
 
-    file = ventoy_grub_file_open(GRUB_FILE_TYPE_LINUX_INITRD, "%s", args[1]);
+    file = ventoy_grub_file_open(GRUB_FILE_TYPE_NONE, "%s", args[1]);
     if (!file)
     {
         debug("Failed to open %s \n", args[1]);
