@@ -77,10 +77,7 @@ jobs:
           VER: ${{ steps.ver.outputs.version }}
         run: |
           set -eu
-          mkdir -p dist-pkg
-          # Aromatic build set (outputs in aromatic-build/out)
-          arom=dist-pkg/grubfm-plus-aromatic-build-$VER
-          mkdir -p "$arom"
+          mkdir -p dist-pkg/assets
           cp aromatic-build/out/grubfmx64.efi \
              aromatic-build/out/grubfmia32.efi \
              aromatic-build/out/grubfmaa64.efi \
@@ -88,71 +85,67 @@ jobs:
              aromatic-build/out/grubfm.iso \
              aromatic-build/out/grubfm_pc.iso \
              aromatic-build/out/grubfm_multiarch.iso \
-             "$arom/"
-          cp -r aromatic-build/out/ventoy "$arom/"
-          cp README.md LICENSE "$arom/"
-          (cd "$arom" && sha256sum grubfm* > SHA256SUMS.txt)
-          # Source set (exclude build outputs and runtime copies)
-          zip -qr "dist-pkg/grubfm-plus-src-$VER.zip" \
+             dist-pkg/assets/
+          # ventoy 目录不能逐个上传，打成 ventoy.zip 单独发
+          (cd aromatic-build/out && zip -qr "$GITHUB_WORKSPACE/dist-pkg/assets/ventoy.zip" ventoy)
+          cp README.md LICENSE dist-pkg/assets/
+          zip -qr "dist-pkg/assets/grubfm-plus-src-$VER.zip" \
             aromatic-build aromatic-grub grubfm tools README.md LICENSE \
             -x 'aromatic-build/build/*' \
                'aromatic-build/out/*' \
                'aromatic-build/runtime/*'
-          (cd dist-pkg && zip -qr "grubfm-plus-build-$VER.zip" \
-             "grubfm-plus-aromatic-build-$VER")
-          ls -lh dist-pkg/*.zip
-          sha256sum dist-pkg/*.zip | tee dist-pkg/SHA256SUMS.txt
+          ls -lh dist-pkg/assets
 
       - name: Verify against original full-set checklist
         env:
           VER: ${{ steps.ver.outputs.version }}
         run: |
           set -eu
-          dir="dist-pkg/grubfm-plus-aromatic-build-$VER"
+          dir="dist-pkg/assets"
           # 原版 grubfm 全套清单: 三架构 efi + 三 iso + elf + README + SHA256SUMS
-          checklist="grubfmx64.efi grubfmia32.efi grubfmaa64.efi grubfm.elf grubfm.iso grubfm_pc.iso grubfm_multiarch.iso README.md SHA256SUMS.txt"
+          checklist="grubfmx64.efi grubfmia32.efi grubfmaa64.efi grubfm.elf grubfm.iso grubfm_pc.iso grubfm_multiarch.iso README.md LICENSE SHA256SUMS.txt grubfm-plus-src-$VER.zip COMPARE.md"
+          # COMPARE.md 先占位生成，下方写入对照表；SHA256SUMS 在校验后生成
+          missing=0
+          for f in grubfmx64.efi grubfmia32.efi grubfmaa64.efi grubfm.elf grubfm.iso grubfm_pc.iso grubfm_multiarch.iso README.md LICENSE "grubfm-plus-src-$VER.zip"; do
+            [ -f "$dir/$f" ] || { echo "::error::缺 $f"; missing=1; }
+          done
+          if [ "$missing" != "0" ]; then
+            echo "::error::成品缺项，对照原版全套清单未通过，不发 Release"
+            exit 1
+          fi
           {
-            echo "## 对照原版 grubfm 全套清单"
+            echo "## 对照原版 grubfm 全套清单（成品逐个单独发布）"
             echo ""
             echo "| 文件 | 原版全套 | 本包 | 大小 (bytes) | SHA256 |"
             echo "|---|---|---|---|---|"
-          } > dist-pkg/COMPARE.md
-          missing=0
-          for f in $checklist; do
-            if [ -f "$dir/$f" ]; then
-              size=$(stat -c%s "$dir/$f")
-              sha=$(sha256sum "$dir/$f" | cut -d' ' -f1)
-              echo "| $f | 有 | 有 | $size | \`$sha\` |" >> dist-pkg/COMPARE.md
-            else
-              echo "| $f | 有 | **缺** | - | - |" >> dist-pkg/COMPARE.md
-              missing=1
-            fi
+          } > "$dir/COMPARE.md"
+          for f in grubfmx64.efi grubfmia32.efi grubfmaa64.efi grubfm.elf grubfm.iso grubfm_pc.iso grubfm_multiarch.iso README.md LICENSE "grubfm-plus-src-$VER.zip"; do
+            size=$(stat -c%s "$dir/$f")
+            sha=$(sha256sum "$dir/$f" | cut -d' ' -f1)
+            echo "| $f | 有 | 有 | $size | \`$sha\` |" >> "$dir/COMPARE.md"
           done
-          cat dist-pkg/COMPARE.md
-          if [ "$missing" != "0" ]; then
-            echo "::error::成品包缺项，对照原版全套清单未通过，不发 Release"
-            exit 1
-          fi
-
+          (cd "$dir" && sha256sum grubfm* ventoy.zip README.md LICENSE COMPARE.md > SHA256SUMS.txt)
+          cat "$dir/COMPARE.md"
+          ls -lh "$dir"
 
       - name: Create Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           VER: ${{ steps.ver.outputs.version }}
         run: |
           set -eu
           {
             echo "自动构建 $VER（commit ${GITHUB_SHA}）。"
             echo ""
-            echo "成品包内含全套：grubfmx64.efi、grubfmia32.efi、grubfmaa64.efi、grubfm.elf、grubfm.iso、grubfm_pc.iso、grubfm_multiarch.iso、README、SHA256SUMS.txt。"
+            echo "成品逐个单独发布（像原版那样一大串）：grubfmx64.efi、grubfmia32.efi、grubfmaa64.efi、grubfm.elf、grubfm.iso、grubfm_pc.iso、grubfm_multiarch.iso、README.md、LICENSE、SHA256SUMS.txt、COMPARE.md，外加源码包 grubfm-plus-src-$VER.zip。"
             echo "功能、验证矩阵与已知限制见仓库 README。"
             echo ""
-            cat dist-pkg/COMPARE.md
+            cat dist-pkg/assets/COMPARE.md
           } > dist-pkg/NOTES.md
           if gh release view "$VER" >/dev/null 2>&1; then
-            gh release upload "$VER" dist-pkg/*.zip dist-pkg/SHA256SUMS.txt dist-pkg/COMPARE.md --clobber
+            gh release upload "$VER" dist-pkg/assets/* --clobber
           else
-            gh release create "$VER" dist-pkg/*.zip dist-pkg/SHA256SUMS.txt dist-pkg/COMPARE.md \
+            gh release create "$VER" dist-pkg/assets/* \
               --title "grubfm-plus $VER" --notes-file dist-pkg/NOTES.md
           fi
           gh release view "$VER" --json url -q .url
