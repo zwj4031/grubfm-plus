@@ -134,6 +134,7 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
 - **Batocera 与 OpenWrt 项目**：镜像和内核模块都指着人家，懒人包也是站在巨人肩膀上。
 - **无忧启动论坛**（bbs.wuyou.net）：江南一根葱混了上千帖的地方，
   这文风就是在那练的，哈哈~~
+- **grub4dos / chenall**：内置 `grub.exe`（xz 压缩存放）已升级到官方最新 Legacy 版 **0.4.6a 2026-05-28**（commit cd65de1，源自 grub4dos.chenall.net / github.com/chenall/grub4dos），旧版 0.4.6a 2020-02-29 退役，倒。。
 - **网维群群友**：深夜围观催更，顺带提供蓝屏样本和笑料。催更有效，继续催。
 
 ## 已验证 / 未验证
