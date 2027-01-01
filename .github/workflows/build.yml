@@ -1,0 +1,158 @@
+name: build
+
+# Every push to main builds the Aromatic line and publishes a Release.
+# Version: VERSION file if present, else <date>-<short sha>.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      VENTOY_VERSION: "1.1.19"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        run: |
+          if [ -f VERSION ]; then
+            ver=$(tr -d ' \n' < VERSION)
+          else
+            ver="$(date -u +%Y%m%d)-$(git rev-parse --short HEAD)"
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "version: $ver"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gettext xorriso mtools cpio xz-utils dosfstools \
+            curl python3 zip file
+
+      - name: Cache Ventoy runtime
+        id: ventoy-cache
+        uses: actions/cache@v4
+        with:
+          path: .ventoy-cache
+          key: ventoy-runtime-${{ env.VENTOY_VERSION }}
+
+      - name: Fetch Ventoy runtime
+        run: |
+          if [ ! -f .ventoy-cache/ventoy/ventoy.cpio ]; then
+            mkdir -p .ventoy-cache/dl
+            curl -fL "https://github.com/ventoy/Ventoy/releases/download/v${VENTOY_VERSION}/ventoy-${VENTOY_VERSION}-linux.tar.gz" \
+              -o .ventoy-cache/dl/ventoy.tar.gz
+            tar xzf .ventoy-cache/dl/ventoy.tar.gz -C .ventoy-cache/dl \
+              "./ventoy-${VENTOY_VERSION}/ventoy/ventoy.disk.img.xz"
+            xz -dk ".ventoy-cache/dl/ventoy-${VENTOY_VERSION}/ventoy/ventoy.disk.img.xz"
+            mcopy -s -i ".ventoy-cache/dl/ventoy-${VENTOY_VERSION}/ventoy/ventoy.disk.img" \
+              ::/ventoy .ventoy-cache/
+            rm -rf .ventoy-cache/dl
+          fi
+          test -f .ventoy-cache/ventoy/ventoy.cpio
+          # Build script patches the runtime cpio in place; work on a
+          # copy so the cache stays pristine.
+          cp -r .ventoy-cache/ventoy .ventoy-runtime-aromatic
+
+      - name: Build Aromatic line
+        working-directory: aromatic-build
+        env:
+          VENTOY_RUNTIME_DIR: ${{ github.workspace }}/.ventoy-runtime-aromatic
+        run: bash ./build-aromatic.sh
+
+      - name: Package
+        id: pkg
+        env:
+          VER: ${{ steps.ver.outputs.version }}
+        run: |
+          set -eu
+          mkdir -p dist-pkg
+          # Aromatic build set (outputs in aromatic-build/out)
+          arom=dist-pkg/grubfm-plus-aromatic-build-$VER
+          mkdir -p "$arom"
+          cp aromatic-build/out/grubfmx64.efi \
+             aromatic-build/out/grubfmia32.efi \
+             aromatic-build/out/grubfmaa64.efi \
+             aromatic-build/out/grubfm.elf \
+             aromatic-build/out/grubfm.iso \
+             aromatic-build/out/grubfm_pc.iso \
+             aromatic-build/out/grubfm_multiarch.iso \
+             "$arom/"
+          cp -r aromatic-build/out/ventoy "$arom/"
+          cp README.md LICENSE "$arom/"
+          (cd "$arom" && sha256sum grubfm* > SHA256SUMS.txt)
+          # Source set (exclude build outputs and runtime copies)
+          zip -qr "dist-pkg/grubfm-plus-src-$VER.zip" \
+            aromatic-build aromatic-grub grubfm tools README.md LICENSE \
+            -x 'aromatic-build/build/*' \
+               'aromatic-build/out/*' \
+               'aromatic-build/runtime/*'
+          (cd dist-pkg && zip -qr "grubfm-plus-build-$VER.zip" \
+             "grubfm-plus-aromatic-build-$VER")
+          ls -lh dist-pkg/*.zip
+          sha256sum dist-pkg/*.zip | tee dist-pkg/SHA256SUMS.txt
+
+      - name: Verify against original full-set checklist
+        env:
+          VER: ${{ steps.ver.outputs.version }}
+        run: |
+          set -eu
+          dir="dist-pkg/grubfm-plus-aromatic-build-$VER"
+          # 原版 grubfm 全套清单: 三架构 efi + 三 iso + elf + README + SHA256SUMS
+          checklist="grubfmx64.efi grubfmia32.efi grubfmaa64.efi grubfm.elf grubfm.iso grubfm_pc.iso grubfm_multiarch.iso README.md SHA256SUMS.txt"
+          {
+            echo "## 对照原版 grubfm 全套清单"
+            echo ""
+            echo "| 文件 | 原版全套 | 本包 | 大小 (bytes) | SHA256 |"
+            echo "|---|---|---|---|---|"
+          } > dist-pkg/COMPARE.md
+          missing=0
+          for f in $checklist; do
+            if [ -f "$dir/$f" ]; then
+              size=$(stat -c%s "$dir/$f")
+              sha=$(sha256sum "$dir/$f" | cut -d' ' -f1)
+              echo "| $f | 有 | 有 | $size | \`$sha\` |" >> dist-pkg/COMPARE.md
+            else
+              echo "| $f | 有 | **缺** | - | - |" >> dist-pkg/COMPARE.md
+              missing=1
+            fi
+          done
+          cat dist-pkg/COMPARE.md
+          if [ "$missing" != "0" ]; then
+            echo "::error::成品包缺项，对照原版全套清单未通过，不发 Release"
+            exit 1
+          fi
+
+
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: ${{ steps.ver.outputs.version }}
+        run: |
+          set -eu
+          {
+            echo "自动构建 $VER（commit ${GITHUB_SHA}）。"
+            echo ""
+            echo "成品包内含全套：grubfmx64.efi、grubfmia32.efi、grubfmaa64.efi、grubfm.elf、grubfm.iso、grubfm_pc.iso、grubfm_multiarch.iso、README、SHA256SUMS.txt。"
+            echo "功能、验证矩阵与已知限制见仓库 README。"
+            echo ""
+            cat dist-pkg/COMPARE.md
+          } > dist-pkg/NOTES.md
+          if gh release view "$VER" >/dev/null 2>&1; then
+            gh release upload "$VER" dist-pkg/*.zip dist-pkg/SHA256SUMS.txt dist-pkg/COMPARE.md --clobber
+          else
+            gh release create "$VER" dist-pkg/*.zip dist-pkg/SHA256SUMS.txt dist-pkg/COMPARE.md \
+              --title "grubfm-plus $VER" --notes-file dist-pkg/NOTES.md
+          fi
+          gh release view "$VER" --json url -q .url
