@@ -1,34 +1,34 @@
 [type]
 icon = wim
-boot = ventoy.sh
+boot = wim/wimboot.sh
 display = 1
 
 [0]
-menu = ventoy.sh
-title = "Boot via Ventoy"
-icon = iso
-enable = all
-
-[1]
-menu = ventoy-text.sh
-title = "Boot via Ventoy (text mode)"
-icon = iso
-enable = all
-
-[2]
 menu = wim/wimboot.sh
 title = "Boot NT6.x WIM (wimboot)"
 icon = wim
 enable = all
 
-[3]
+[1]
 menu = wim/ntboot.sh
 title = "Boot NT6.x WIM (NTBOOT)"
 icon = nt6
 enable = all
 
-[4]
+[2]
 menu = wim/nt5.sh
 title = "Boot NT5.x WIM (NTBOOT)"
 icon = nt5
 enable = bios
+
+[3]
+menu = ventoy.sh
+title = "Boot via Ventoy"
+icon = iso
+enable = all
+
+[4]
+menu = ventoy-text.sh
+title = "Boot via Ventoy (text mode)"
+icon = iso
+enable = all

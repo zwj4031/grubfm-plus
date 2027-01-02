@@ -44,7 +44,7 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
 - **OpenWrt `.img` 直接启动**：宿主 NTFS/exFAT/FAT32 均可。hook 按 img 自带
   内核模块精确匹配加载（老版本如 2019 r1445、23.05.5、25.12.7 均实测），
   配置/overlay 写回 img。注意：不要在这种启动方式下跑 sysupgrade。
-- **Ventoy 引擎启动**：菜单默认 ventoy 方式、旧方式备选，runtime 内嵌 memdisk，Release 另带真实 **ventoy.zip**：
+- **Ventoy 引擎启动**：菜单默认 grubfm 原生方式、ventoy 方式靠后，runtime 内嵌 memdisk，Release 另带真实 **ventoy.zip**：
   解压到镜像所在分区根目录（得到 `/ventoy/ventoy.cpio` 等），引导项优先用真实分区 runtime，memdisk 仅兜底。
   - `.iso`：官方 Ventoy 流程
   - `.wim`：官方 wimboot 流程（bootmgr/BCD 插件需自备放镜像所在分区 `/ventoy/`，
@@ -76,7 +76,7 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
   官方 hook 只认自家盘布局的毛病也给它治了。
 - **主流 ISO 检测补齐**：对照 Ventoy 支持清单补的，Alpine/Debian/Rocky/
   Manjaro/Void 实测过，OPNsense ventoy Legacy 通到配置导入界面。
-- **菜单默认 ventoy 第一项、旧方式备选**：ventoy 失败自动落旧方式，不挂机。
+- **菜单默认 grubfm 原生方式第一项、ventoy 方式靠后**：ventoy 失败自动落旧方式，不挂机。
 - **瘦身**：iso 里重复打包的 memdisk、明文 runtime 双份、64MB 死尺寸
   efi.img 全砍了，成品包从 230MB 瘦到 132MB。
   「有没有打包不该打包的东西？」——有，我的锅，砍了。
@@ -176,7 +176,7 @@ OPNsense 也要、exFAT 也要……三天连环追问，硬是把 grubfm 逼成
 - 把 `grubfm_multiarch.iso` / `grubfm_pc.iso` 写 U 盘或挂虚拟机光驱启动
 - 把 `boot/grubfm/` 目录拷到任意分区根目录，grubfm 启动时自动扫描使用
 
-进文件管理器后选中镜像文件，菜单默认第一项是 ventoy 方式、第二项旧方式。
+进文件管理器后选中镜像文件，菜单默认第一项是 grubfm 原生方式，ventoy 方式排在后面。
 
 ## 构建
 
