@@ -318,19 +318,21 @@ then
 fi;
 if [ -n "${vtoy_rt_dev}" -a -z "${vtoy_img_os}" -a -z "${vtoy_freebsd}" ];
 then
-  if [ "${grub_platform}" != "efi" ];
+  # One-command ventoy engine works on both: EFI chainloads the
+  # ventoy_*.efi consumer, Legacy BIOS (i386-pc) hands the chain data
+  # to ipxe.krn via linux16 (official Ventoy legacy INT13 virtual CD).
+  # Any failure (incl. UEFI-only ISO without El Torito on BIOS)
+  # returns here and falls through to grubfm native boot below.
+  # (Linux img dm hook and FreeBSD unix flow above keep their flows.)
+  echo "Ventoy runtime: ${vtoy_rt_path}";
+  if [ "${grub_platform}" = "efi" ];
   then
-    # The one-command ventoy engine chainloads an EFI consumer; on
-    # Legacy BIOS it only prints "requires EFI" and returns.  Say so
-    # plainly and go straight to the grubfm native boot below.
-    # (Linux img dm hook and FreeBSD unix flow above do work on BIOS.)
-    echo "Ventoy mode needs EFI; Legacy BIOS uses grubfm native boot.";
+    echo "Booting ${grubfm_file} via ventoy (EFI) ...";
   else
-    echo "Ventoy runtime: ${vtoy_rt_path}";
-    echo "Booting ${grubfm_file} via ventoy ...";
-    ventoy --runtime=${vtoy_rt_path} "${grubfm_file}";
-    echo "ventoy failed, falling back to legacy boot ...";
+    echo "Booting ${grubfm_file} via ventoy (Legacy BIOS) ...";
   fi;
+  ventoy --runtime=${vtoy_rt_path} "${grubfm_file}";
+  echo "ventoy failed, falling back to legacy boot ...";
 fi;
 if [ -z "${vtoy_rt_dev}" ];
 then

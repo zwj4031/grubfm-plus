@@ -95,6 +95,9 @@ test -f "$OUT/ventoy/ventoy.cpio"
 if [ -d ../aromatic-grub/grub-core/ventoy ]; then
   ./build-ventoy-mod.sh || echo "WARNING: ventoy.mod rebuild failed, stock modules will be used (OPNsense Legacy broken)"
 fi
+# Hard gate: i386-pc ventoy.mod must contain the Legacy BIOS (ipxe.krn)
+# chain; stock/stale module would silently ship "requires EFI" on BIOS.
+grep -a -q "ipxe.krn" ventoy-mods/i386-pc/ventoy.mod || { echo "ERROR: ventoy-mods/i386-pc/ventoy.mod lacks Legacy ipxe.krn chain"; exit 1; }
 # fs modules: stock ntfs/affs/bfs/... skip grub_fs_register() under
 # Secure Boot lockdown, hiding NTFS partitions. Rebuild patched ones
 # (build-fs-mods.sh); fs-mods/ copies in the repo are the fallback and
@@ -187,7 +190,7 @@ build_efi() { # $1 arch dir, $2 platform, $3 output efi
   echo "== $plat"
   reset_ventoy "$arch"
   mkdir -p "build/boot/grubfm/$plat"
-  for m in $(cat "$FM/arch/$arch/optional.lst") ventoy; do
+  for m in $(cat "$FM/arch/$arch/optional.lst") ventoy gcry_keccak gcry_hwfeatures pubkey; do
     cp "$AGRUB/$plat/$m.mod" "build/boot/grubfm/$plat/"
   done
   override_ventoy_mod "$plat" "build/boot/grubfm/$plat"
@@ -212,7 +215,7 @@ build_efi aa64 arm64-efi  grubfmaa64.efi
 echo "== i386-multiboot (elf)"
 reset_ventoy x86
 mkdir -p build/boot/grubfm/i386-multiboot
-for m in $(cat "$FM/arch/multiboot/optional.lst") ventoy; do
+for m in $(cat "$FM/arch/multiboot/optional.lst") ventoy gcry_keccak gcry_hwfeatures pubkey; do
   cp "$AGRUB/i386-multiboot/$m.mod" build/boot/grubfm/i386-multiboot/
 done
 override_ventoy_mod i386-multiboot build/boot/grubfm/i386-multiboot
@@ -239,7 +242,7 @@ reset_ventoy x86
 # Aromatic ships no cdboot.img; reuse vendored cdboot.img (El Torito loader for core.img)
 builtin=$(cat "$FM/arch/legacy/builtin.lst")
 mkdir -p build/boot/grubfm/i386-pc
-for m in $(cat "$FM/arch/legacy/insmod.lst") $(cat "$FM/arch/legacy/optional.lst") ventoy drivemap; do
+for m in $(cat "$FM/arch/legacy/insmod.lst") $(cat "$FM/arch/legacy/optional.lst") ventoy drivemap gcry_keccak gcry_hwfeatures pubkey; do
   cp "$AGRUB/i386-pc/$m.mod" build/boot/grubfm/i386-pc/
 done
 override_ventoy_mod i386-pc build/boot/grubfm/i386-pc

@@ -34,6 +34,13 @@
 #define VTOY_BOOT_ISO_ARCH "ia32"
 #endif
 
+/* Legacy BIOS (i386-pc): no EFI consumer; the official Ventoy legacy
+   chain hands the vt_* chain data to ipxe.krn via linux16, and ipxe
+   provides the INT13 virtual CD/disk. */
+#if defined (GRUB_MACHINE_PCBIOS)
+#define VTOY_BOOT_LEGACY 1
+#endif
+
 struct ventoy_boot_search
 {
   char *runtime;
@@ -57,7 +64,34 @@ ventoy_boot_file_exists (const char *path)
 static int
 ventoy_boot_runtime_valid (const char *dir, int windows)
 {
-#ifdef VTOY_BOOT_CONSUMER
+#ifdef VTOY_BOOT_LEGACY
+  /* Legacy chain needs ipxe.krn (INT13 virtual CD) + memdisk (vhdx
+     template) + the Linux hook cpio pair; Windows additionally uses
+     the wimboot kernel and common BCD/bootmgr templates. */
+  const char *linux_names[] = { "ipxe.krn", "memdisk",
+                                VTOY_COMM_CPIO, VTOY_ARCH_CPIO };
+  const char *windows_names[] = { "ipxe.krn", "memdisk",
+                                  VTOY_COMM_CPIO, VTOY_ARCH_CPIO,
+                                  "wimboot.x86_64.xz", "common_bcd.xz",
+                                  "common_bootmgr.xz" };
+  const char **names = windows ? windows_names : linux_names;
+  unsigned count = windows ? sizeof (windows_names) / sizeof (windows_names[0])
+                           : sizeof (linux_names) / sizeof (linux_names[0]);
+  unsigned i;
+  char *path;
+
+  for (i = 0; i < count; i++)
+    {
+      path = grub_xasprintf ("%s/%s", dir, names[i]);
+      if (!path)
+        return 0;
+      int found = ventoy_boot_file_exists (path);
+      grub_free (path);
+      if (!found)
+        return 0;
+    }
+  return 1;
+#elif defined (VTOY_BOOT_CONSUMER)
   const char *linux_names[] = { VTOY_COMM_CPIO, VTOY_ARCH_CPIO,
                                 VTOY_BOOT_CONSUMER };
   const char *windows_names[] = { VTOY_BOOT_CONSUMER, "udf_x64.efi",
@@ -335,7 +369,14 @@ ventoy_boot_prepare_linux (const char *image, const char *device,
 {
   char *sector_args[] = { (char *) image };
   char *cpio_args[] = { (char *) runtime, (char *) relative,
-                        (char *) device, (char *) "busybox=64" };
+                        (char *) device,
+#ifdef VTOY_BOOT_LEGACY
+                        /* Official legacy flow uses the 32-bit hook
+                           busybox on i386-pc (ventoy_iso_busybox_ver). */
+                        (char *) "busybox=32" };
+#else
+                        (char *) "busybox=64" };
+#endif
   char *loop_args[] = { (char *) "loop", (char *) image };
   char *parse_args[] = { (char *) "dir", NULL };
   char *index_args[] = { (char *) "vtoy_boot_initrd_index" };
@@ -383,6 +424,33 @@ ventoy_boot_prepare_linux (const char *image, const char *device,
       goto out;
     }
 
+#ifdef VTOY_BOOT_LEGACY
+  /* Official legacy_linux_menu_func parses isolinux/syslinux configs
+     for initrd locations (Alpine etc. have no grub.cfg initrd entry
+     usable from BIOS); EFI keeps the grub/loader parsing below. */
+  {
+    static const char *const isolinux_dirs[] = {
+      "/isolinux", "/boot/isolinux", "/boot/x86_64/loader",
+      "/syslinux", "/boot/syslinux"
+    };
+    unsigned di;
+    for (di = 0; di < sizeof (isolinux_dirs) / sizeof (isolinux_dirs[0]); di++)
+      if (ventoy_boot_directory_exists (isolinux_dirs[di]))
+        {
+          char *iso_dir = grub_xasprintf ("(loop)%s/", isolinux_dirs[di]);
+          if (!iso_dir)
+            {
+              err = grub_errno;
+              goto out;
+            }
+          err = ventoy_boot_run ("vt_linux_parse_initrd_isolinux", 1,
+                                 &iso_dir);
+          grub_free (iso_dir);
+          if (err)
+            goto out;
+        }
+  }
+#endif
   if (ventoy_boot_directory_exists ("/loader/entries"))
     parse_args[1] = (char *) "(loop)/loader/entries/";
   else if (ventoy_boot_directory_exists ("/boot/grub"))
@@ -610,7 +678,7 @@ ventoy_boot_release_isoefi_driver (void)
 }
 #endif
 
-static grub_err_t
+static grub_err_t __attribute__ ((unused))
 ventoy_boot_launch_efi (const char *runtime, int windows, int udf)
 {
 #ifdef VTOY_BOOT_CONSUMER
@@ -692,6 +760,82 @@ out:
 #endif
 }
 
+/* Legacy BIOS finish: official Ventoy legacy chain. The vt_* engine has
+   already built the chain data in memory (vtoy_chain_mem_addr/size);
+   linux16 loads ipxe.krn, which installs the INT13 virtual CD/disk
+   and boots the image's El Torito / MBR boot code. ventoy_compatible
+   is NO here, so no "ibft" argument (official cfg only adds ibft for
+   compatible mode). acpi_size: "2048" ISO, "512" raw disk, NULL wim
+   (official wim_common_menuentry skips vt_acpi_param). */
+static grub_err_t __attribute__ ((unused))
+ventoy_boot_launch_legacy (const char *runtime, const char *acpi_size,
+                           int raw_disk)
+{
+#ifdef VTOY_BOOT_LEGACY
+  const char *address = grub_env_get ("vtoy_chain_mem_addr");
+  const char *size = grub_env_get ("vtoy_chain_mem_size");
+  const char *no_acpi = grub_env_get ("VTOY_PARAM_NO_ACPI");
+  char *kernel = NULL, *mem_arg = NULL;
+  char *args[5] = { NULL };
+  int nargs = 0;
+  grub_err_t err;
+
+  if (!address || !*address || !size || !*size)
+    return grub_error (GRUB_ERR_BAD_ARGUMENT, "Ventoy chain data missing");
+
+  if (acpi_size && !(no_acpi && grub_strcmp (no_acpi, "1") == 0))
+    {
+      char *acpi_args[] = { (char *) address, (char *) acpi_size };
+      err = ventoy_boot_ready ("acpi");
+      if (err)
+        return err;
+      err = ventoy_boot_run ("vt_acpi_param", 2, acpi_args);
+      if (err)
+        return err;
+    }
+
+  kernel = grub_xasprintf ("%s/ipxe.krn", runtime);
+  mem_arg = grub_xasprintf ("mem:%s:size:%s", address, size);
+  if (!kernel || !mem_arg)
+    {
+      err = grub_errno;
+      goto out;
+    }
+  args[nargs++] = kernel;
+  if (raw_disk)
+    {
+      /* Official vtoyboot_common_func legacy raw-disk arguments. */
+      args[nargs++] = (char *) "bios80";
+      args[nargs++] = (char *) "sector512";
+    }
+  args[nargs++] = mem_arg;
+
+  grub_env_set ("VTOY_CHKDEV_RESULT_STRING", "0");
+  grub_env_export ("VTOY_CHKDEV_RESULT_STRING");
+  err = ventoy_boot_ready ("linux16");
+  if (err)
+    goto out;
+  grub_dprintf ("ventoyboot", "Legacy ipxe.krn %s\n", mem_arg);
+  grub_printf ("Booting via Ventoy Legacy (ipxe.krn) ...\n");
+  err = ventoy_boot_run ("linux16", nargs, args);
+  if (err)
+    goto out;
+  err = ventoy_boot_run ("boot", 0, NULL);
+  if (!err)
+    err = grub_error (GRUB_ERR_BAD_OS, "Ventoy Legacy ipxe.krn returned to GRUB");
+out:
+  grub_free (kernel);
+  grub_free (mem_arg);
+  return err;
+#else
+  (void) runtime;
+  (void) acpi_size;
+  (void) raw_disk;
+  return grub_error (GRUB_ERR_NOT_IMPLEMENTED_YET,
+                     "Ventoy Legacy boot requires i386-pc (Legacy BIOS)");
+#endif
+}
+
 static grub_err_t
 ventoy_boot_consume_linux (const char *image, const char *runtime)
 {
@@ -699,7 +843,11 @@ ventoy_boot_consume_linux (const char *image, const char *runtime)
   grub_err_t err = ventoy_boot_run ("vt_linux_chain_data", 1, args);
   if (err)
     return err;
+#ifdef VTOY_BOOT_LEGACY
+  return ventoy_boot_launch_legacy (runtime, "2048", 0);
+#else
   return ventoy_boot_launch_efi (runtime, 0, 0);
+#endif
 }
 
 static grub_err_t
@@ -728,7 +876,12 @@ ventoy_boot_consume_windows (const char *image, const char *runtime, int udf)
                         chain->os_param.vtoy_reserved[3]);
         }
     }
+#ifdef VTOY_BOOT_LEGACY
+  (void) udf;
+  return ventoy_boot_launch_legacy (runtime, "2048", 0);
+#else
   return ventoy_boot_launch_efi (runtime, 1, udf);
+#endif
 }
 
 
@@ -813,7 +966,51 @@ static grub_err_t
 ventoy_boot_launch_chain (const char *runtime, const char *device,
                           int mode)
 {
-#ifdef VTOY_BOOT_CONSUMER
+#ifdef VTOY_BOOT_LEGACY
+  (void) device;
+  if (mode == 0)
+    /* Standalone WIM: official wim_common_menuentry legacy path
+       (vt_load_wimboot plugin already filled the wimiso chunk). */
+    return ventoy_boot_launch_legacy (runtime, NULL, 0);
+  if (mode == 1)
+    /* Raw img/vhd/vdi: bios80 sector512 virtual disk. */
+    return ventoy_boot_launch_legacy (runtime, "512", 1);
+  /* VHDX: official vhdboot_common_func legacy path boots the patched
+     template through memdisk as an ISO. */
+  {
+    const char *address = grub_env_get ("vtoy_vhd_buf_addr");
+    const char *size = grub_env_get ("vtoy_vhd_buf_size");
+    char *kernel = NULL, *mem_arg = NULL;
+    grub_err_t err;
+    if (!address || !*address || !size || !*size)
+      return grub_error (GRUB_ERR_BAD_ARGUMENT, "Ventoy chain data missing");
+    kernel = grub_xasprintf ("%s/memdisk", runtime);
+    mem_arg = grub_xasprintf ("mem:%s:size:%s", address, size);
+    if (!kernel || !mem_arg)
+      {
+        err = grub_errno;
+        goto vhdx_out;
+      }
+    err = ventoy_boot_ready ("linux16");
+    if (!err)
+      {
+        char *kargs[] = { kernel, (char *) "iso", (char *) "raw" };
+        char *iargs[] = { mem_arg };
+        err = ventoy_boot_run ("linux16", 3, kargs);
+        if (!err)
+          err = ventoy_boot_run ("initrd16", 1, iargs);
+        if (!err)
+          err = ventoy_boot_run ("boot", 0, NULL);
+        if (!err)
+          err = grub_error (GRUB_ERR_BAD_OS,
+                            "Ventoy Legacy memdisk returned to GRUB");
+      }
+  vhdx_out:
+    grub_free (kernel);
+    grub_free (mem_arg);
+    return err;
+  }
+#elif defined (VTOY_BOOT_CONSUMER)
   const char *addr_name = (mode == 2) ? "vtoy_vhd_buf_addr"
                                       : "vtoy_chain_mem_addr";
   const char *size_name = (mode == 2) ? "vtoy_vhd_buf_size"
@@ -1068,9 +1265,9 @@ ventoy_boot_command (grub_command_t cmd __attribute__ ((unused)),
       goto out;
     }
 
-#ifndef VTOY_BOOT_CONSUMER
+#if !defined (VTOY_BOOT_CONSUMER) && !defined (VTOY_BOOT_LEGACY)
   err = grub_error (GRUB_ERR_NOT_IMPLEMENTED_YET,
-                    "one-command Ventoy currently requires EFI x86/ARM");
+                    "one-command Ventoy requires EFI x86/ARM or Legacy BIOS (i386-pc)");
   goto out;
 #endif
 
@@ -1101,6 +1298,27 @@ ventoy_boot_command (grub_command_t cmd __attribute__ ((unused)),
       }
   }
 
+#ifdef VTOY_BOOT_LEGACY
+  /* Pure-UEFI ISO without an El Torito boot catalog cannot boot via
+     the ipxe.krn INT13 virtual CD; fail cleanly here so the caller
+     (ventoy.sh) falls back to native boot instead of a dead screen.
+     Boot record volume descriptor is sector 17, system id at +7. */
+  if (type == VTOY_BOOT_ISO)
+    {
+      char bootid[23];
+      grub_file_seek (file, 17 * 2048 + 7);
+      if (grub_file_read (file, bootid, sizeof (bootid)) != sizeof (bootid) ||
+          grub_memcmp (bootid, "EL TORITO SPECIFICATION",
+                       sizeof (bootid)) != 0)
+        {
+          err = grub_error (GRUB_ERR_BAD_FILE_TYPE,
+                            "ISO has no El Torito boot catalog; "
+                            "Ventoy Legacy cannot boot it (UEFI-only ISO?)");
+          goto out;
+        }
+    }
+#endif
+
   grub_file_close (file);
   file = NULL;
 
@@ -1112,11 +1330,12 @@ ventoy_boot_command (grub_command_t cmd __attribute__ ((unused)),
     }
   else if (type == VTOY_BOOT_WIM || type == VTOY_BOOT_VHDX)
     windows = 1;
-#if !defined (GRUB_MACHINE_EFI) || !defined (__x86_64__)
+#if (!defined (GRUB_MACHINE_EFI) || !defined (__x86_64__)) \
+    && !defined (VTOY_BOOT_LEGACY)
   if (windows)
     {
       err = grub_error (GRUB_ERR_NOT_IMPLEMENTED_YET,
-                        "Windows ISO direct boot currently requires x86_64 EFI");
+                        "Windows direct boot requires x86_64 EFI or Legacy BIOS");
       goto out;
     }
 #endif
