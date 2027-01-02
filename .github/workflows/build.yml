@@ -33,6 +33,9 @@ jobs:
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "version: $ver"
 
+      # jammy: gcc-aarch64-linux-gnu conflicts with gcc-multilib, so
+      # arm64 is compiled with clang --target (AARCH64_CC below) and
+      # only binutils-aarch64 is installed for ld/strip/objdump.
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -40,7 +43,7 @@ jobs:
             gettext xorriso mtools cpio xz-utils dosfstools \
             curl python3 zip file \
             gcc gcc-multilib binutils \
-            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+            clang binutils-aarch64-linux-gnu
 
       - name: Cache Ventoy runtime
         id: ventoy-cache
@@ -70,6 +73,7 @@ jobs:
       - name: Build Aromatic line
         working-directory: aromatic-build
         env:
+          AARCH64_CC: clang --target=aarch64-linux-gnu
           VENTOY_RUNTIME_DIR: ${{ github.workspace }}/.ventoy-runtime-aromatic
         run: bash ./build-aromatic.sh
 
