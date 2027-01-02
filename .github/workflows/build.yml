@@ -33,17 +33,18 @@ jobs:
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "version: $ver"
 
-      # jammy: gcc-aarch64-linux-gnu conflicts with gcc-multilib, so
-      # arm64 is compiled with clang --target (AARCH64_CC below) and
-      # only binutils-aarch64 is installed for ld/strip/objdump.
+      # jammy: gcc-aarch64-linux-gnu conflicts with gcc-multilib, and
+      # clang arm64 emits MOVW/LDST32 relocations grub-mkimage cannot
+      # handle, so arm64 uses the real cross gcc and i386 (-m32) is
+      # compiled with clang via the gcc shim below instead.
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             gettext xorriso mtools cpio xz-utils dosfstools \
             curl python3 zip file \
-            gcc gcc-multilib binutils \
-            clang binutils-aarch64-linux-gnu
+            gcc binutils clang \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
 
       - name: Cache Ventoy runtime
         id: ventoy-cache
@@ -73,9 +74,26 @@ jobs:
       - name: Build Aromatic line
         working-directory: aromatic-build
         env:
-          AARCH64_CC: clang --target=aarch64-linux-gnu
           VENTOY_RUNTIME_DIR: ${{ github.workspace }}/.ventoy-runtime-aromatic
-        run: bash ./build-aromatic.sh
+        run: |
+          mkdir -p /tmp/gcc-shim
+          cat > /tmp/gcc-shim/gcc <<'SHIM'
+          #!/bin/sh
+          m32=0
+          for a in "$@"; do [ "$a" = "-m32" ] && m32=1; done
+          if [ "$m32" = 1 ]; then
+            args=""
+            for a in "$@"; do
+              [ "$a" = "-Wa,-mx86-used-note=no" ] && continue
+              args="$args
+          $a"
+            done
+            exec clang --target=i386-linux-gnu $args
+          fi
+          exec /usr/bin/gcc "$@"
+          SHIM
+          chmod +x /tmp/gcc-shim/gcc
+          PATH=/tmp/gcc-shim:$PATH bash ./build-aromatic.sh
 
       - name: Package
         id: pkg
