@@ -14,6 +14,17 @@
 # You should have received a copy of the GNU General Public License
 # along with Grub2-FileManager.  If not, see <http://www.gnu.org/licenses/>.
 
+# Default-select first entry below "Back"/parent: in file lists
+# that is the first file, in file menus the first (native) boot
+# method. Device list (no current path) keeps entry 0.
+if [ -n "${grubfm_current_path}" ];
+then
+  set default=1;
+else
+  set default=0;
+fi;
+export default;
+
 if [ -f "${theme_fm}" ];
 then
   export theme=${theme_fm};
