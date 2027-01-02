@@ -66,6 +66,18 @@ aarch64 cross gcc (`aarch64-linux-gnu-gcc`, override with `AARCH64_CC`);
 if the rebuild fails it warns loudly and falls back to stock modules
 (OPNsense Legacy then stays broken).
 
+It also rebuilds `kernel.img` for all five platforms from
+`../aromatic-grub/grub-core/kern/` via `build-kernel.sh` and replaces
+the prebuilt stock kernel before `grub-mkimage` runs. The stock
+kernel enters `grub_lockdown()` and registers the shim_lock verifier
+when UEFI Secure Boot is on, which hides non-FAT filesystems and
+fails verified reads with 'shim protocol not found' when booted
+without shim; the vendored `kern/efi/init.c` removes both, and
+`build-kernel.sh` hard-fails if `grub_efi_init` ever references them
+again. Unlike ventoy.mod there is no stock fallback: a failed kernel
+rebuild fails the whole build. Needs gcc with `-m32` support
+(gcc-multilib) plus the aarch64 cross gcc above.
+
 ## v6: ventoy command img/wim/vhd/vhdx
 
 Same change as original-line v16 (see README-VENTOY.md): ventoy command

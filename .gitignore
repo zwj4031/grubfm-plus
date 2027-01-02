@@ -8,6 +8,9 @@ out/
 iso-root/
 runtime/
 build-ventoy-mod/
+build-kernel/
+build-fs-mods/
+kernel-mods/
 build-search-mod/
 build-efivar-mod/
 .ventoy-full/

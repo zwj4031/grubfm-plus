@@ -38,7 +38,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             gettext xorriso mtools cpio xz-utils dosfstools \
-            curl python3 zip file
+            curl python3 zip file \
+            gcc gcc-multilib binutils \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
 
       - name: Cache Ventoy runtime
         id: ventoy-cache
@@ -93,7 +95,11 @@ jobs:
             aromatic-build aromatic-grub grubfm tools README.md LICENSE \
             -x 'aromatic-build/build/*' \
                'aromatic-build/out/*' \
-               'aromatic-build/runtime/*'
+               'aromatic-build/runtime/*' \
+               'aromatic-build/build-kernel/*' \
+               'aromatic-build/kernel-mods/*' \
+               'aromatic-build/build-fs-mods/*' \
+               'aromatic-build/build-ventoy-mod/*'
           ls -lh dist-pkg/assets
 
       - name: Verify against original full-set checklist

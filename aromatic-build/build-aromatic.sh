@@ -103,6 +103,18 @@ fi
 if [ -d ../aromatic-grub/grub-core/fs ]; then
   ./build-fs-mods.sh || echo "WARNING: fs mods rebuild failed, using fs-mods/ copies from repo"
 fi
+# kernel.img: stock kernel still enters lockdown + registers the
+# shim_lock verifier under Secure Boot (kern/efi/init.c), breaking
+# PE/WIM chainload when booted without shim. Rebuild from vendored
+# source (build-kernel.sh, includes a hard gate on grub_efi_init
+# references) and replace the prebuilt kernel in every platform dir
+# before grub-mkimage embeds it. No stock fallback: if this fails,
+# the build fails, rather than silently shipping a lockdown kernel.
+./build-kernel.sh
+for p in i386-pc i386-multiboot i386-efi x86_64-efi arm64-efi; do
+  cp "kernel-mods/$p/kernel.img" "grub-aromatic/grub/$p/kernel.img"
+  echo "   kernel.img: self-built, no lockdown/shim verifier ($p)"
+done
 override_fs_mods() { # $1 platform, $2 dest dir
   if [ -d "fs-mods/$1" ]; then
     cp fs-mods/$1/*.mod "$2/" 2>/dev/null || true

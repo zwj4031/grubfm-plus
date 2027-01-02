@@ -333,7 +333,13 @@ echo "Legacy boot: ${grubfm_file}";
 sleep 1;
 if [ "${vtoy_ext}" = "iso" ];
 then
+  # loop_detect.sh probes (loop)/...; the ventoy path never created
+  # that device, so without this the probe parses as a network
+  # device ("no server specified").  Create it, detect, drop it.
+  loopback -d loop;
+  loopback loop "${grubfm_file}";
   source ${prefix}/rules/iso/loop_detect.sh;
+  loopback -d loop;
 elif [ "${vtoy_ext}" = "img" ];
 then
   source ${prefix}/rules/img/batocera_test.sh;
