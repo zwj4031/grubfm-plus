@@ -14,6 +14,10 @@
 # You should have received a copy of the GNU General Public License
 # along with Grub2-FileManager.  If not, see <http://www.gnu.org/licenses/>.
 
+# Default-select the first boot entry in file menus (entry 0 is
+# "Back"; entry 1 is the first/native boot method).
+set default=1;
+export default;
 export pager=0;
 cat --set=modlist ${prefix}/insmod.lst;
 for module in ${modlist};
