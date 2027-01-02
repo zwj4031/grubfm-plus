@@ -63,7 +63,10 @@ function iso_detect {
     export src=win;
     return;
   fi;
-  if [ -z "${grubfm_startpebat}" -o ! -f "${grubfm_startpebat}" ];
+  # Do not -f test the (install) default: that device only exists
+  # after loopback in winpe.lua, and probing an unknown device name
+  # parses as a network device ("no server specified").
+  if [ -z "${grubfm_startpebat}" ];
   then
     export grubfm_startpebat="(install)/silent.bat";
   fi;

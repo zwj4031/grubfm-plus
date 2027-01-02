@@ -157,14 +157,43 @@ linux ${batocera_root}/boot/linux ${batocera_find} \
   grubfm_p1off=${batocera_p1off} grubfm_p1len=${batocera_p1len} \
   grubfm_p2off=${batocera_p2off} grubfm_p2len=${batocera_p2len} \
   ${batocera_console} ${batocera_extra};
+# Every step must succeed: booting with a missing/broken initrd
+# panics in the kernel (unknown-block(1,0)) with no hint here.
 loopback -d hook;
-loopback hook ${prefix}/batocera-hook.xz;
-mkinitrd -c md_initrd ${batocera_root}/boot/initrd.gz;
-mkinitrd -a md_initrd (hook)/grubfm-batocera-init grubfm-batocera-init;
-mkinitrd -a md_initrd (hook)/grubfm-loopsetup-x86_64 grubfm-loopsetup-x86_64;
-mkinitrd -a md_initrd (hook)/grubfm-loopsetup-i386 grubfm-loopsetup-i386;
-mkinitrd -a md_initrd (hook)/grubfm-loopsetup-aarch64 grubfm-loopsetup-aarch64;
-mkinitrd -a md_initrd (hook)/grubfm-ntfs-3g grubfm-ntfs-3g;
-mkinitrd -a md_initrd (hook)/grubfm-exfat-fuse grubfm-exfat-fuse;
-initrd (md_initrd);
+if ! loopback hook ${prefix}/batocera-hook.xz;
+then
+  echo $"ERROR: cannot open ${prefix}/batocera-hook.xz";
+  sleep 5;
+  loopback -d loop;
+  return;
+fi;
+if ! mkinitrd -c md_initrd ${batocera_root}/boot/initrd.gz;
+then
+  echo $"ERROR: mkinitrd create failed";
+  sleep 5;
+  loopback -d hook;
+  loopback -d loop;
+  return;
+fi;
+for hookfile in grubfm-batocera-init grubfm-loopsetup-x86_64 \
+    grubfm-loopsetup-i386 grubfm-loopsetup-aarch64 \
+    grubfm-ntfs-3g grubfm-exfat-fuse;
+do
+  if ! mkinitrd -a md_initrd (hook)/${hookfile} ${hookfile};
+  then
+    echo $"ERROR: mkinitrd add ${hookfile} failed";
+    sleep 5;
+    loopback -d hook;
+    loopback -d loop;
+    return;
+  fi;
+done;
+if ! initrd (md_initrd);
+then
+  echo $"ERROR: initrd load failed";
+  sleep 5;
+  loopback -d hook;
+  loopback -d loop;
+  return;
+fi;
 boot;

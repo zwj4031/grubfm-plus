@@ -1,6 +1,8 @@
 source ${prefix}/func.sh;
 
-if [ -z "${grubfm_startbat}" -o ! -f "${grubfm_startbat}" ];
+# No -f test on the (install) default (device not created yet;
+# probing it parses as net -> "no server specified").
+if [ -z "${grubfm_startbat}" ];
 then
   set grubfm_startbat="(install)/start.bat";
 fi;

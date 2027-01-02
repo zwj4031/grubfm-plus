@@ -318,10 +318,19 @@ then
 fi;
 if [ -n "${vtoy_rt_dev}" -a -z "${vtoy_img_os}" -a -z "${vtoy_freebsd}" ];
 then
-  echo "Ventoy runtime: ${vtoy_rt_path}";
-  echo "Booting ${grubfm_file} via ventoy ...";
-  ventoy --runtime=${vtoy_rt_path} "${grubfm_file}";
-  echo "ventoy failed, falling back to legacy boot ...";
+  if [ "${grub_platform}" != "efi" ];
+  then
+    # The one-command ventoy engine chainloads an EFI consumer; on
+    # Legacy BIOS it only prints "requires EFI" and returns.  Say so
+    # plainly and go straight to the grubfm native boot below.
+    # (Linux img dm hook and FreeBSD unix flow above do work on BIOS.)
+    echo "Ventoy mode needs EFI; Legacy BIOS uses grubfm native boot.";
+  else
+    echo "Ventoy runtime: ${vtoy_rt_path}";
+    echo "Booting ${grubfm_file} via ventoy ...";
+    ventoy --runtime=${vtoy_rt_path} "${grubfm_file}";
+    echo "ventoy failed, falling back to legacy boot ...";
+  fi;
 fi;
 if [ -z "${vtoy_rt_dev}" ];
 then
@@ -329,6 +338,8 @@ then
 fi;
 loopback -d vtimghd;
 loopback -d vtloop;
+set wim_count=0;
+unset src;
 echo "Legacy boot: ${grubfm_file}";
 sleep 1;
 if [ "${vtoy_ext}" = "iso" ];
@@ -339,6 +350,18 @@ then
   loopback -d loop;
   loopback loop "${grubfm_file}";
   source ${prefix}/rules/iso/loop_detect.sh;
+  # loop_detect only registers a menuentry; in this fallback path we
+  # must actually boot what it found instead of returning to menu.
+  if [ -n "${src}" ];
+  then
+    echo "Booting ${distro} from ISO (grubfm native) ...";
+    configfile ${prefix}/distro/${src}.sh;
+  elif [ "${wim_count}" -ge 1 ];
+  then
+    echo "Booting Windows PE from ISO (grubfm native) ...";
+    export do_list=1;
+    lua ${prefix}/rules/iso/winpe.lua;
+  fi;
   loopback -d loop;
 elif [ "${vtoy_ext}" = "img" ];
 then
@@ -362,5 +385,10 @@ elif [ "${vtoy_ext}" = "vhd" -o "${vtoy_ext}" = "vhdx" ];
 then
   source ${prefix}/rules/vhd/ntboot.sh;
 fi;
-echo "Legacy boot returned, press ESC to return.";
-sleep --interruptible 10;
+# The ISO fallback above may have handed over to a distro boot or
+# the WIM list menu; only report "returned" when nothing took over.
+if [ "${vtoy_ext}" != "iso" -o \( -z "${src}" -a "${wim_count}" -lt 1 \) ];
+then
+  echo "Legacy boot returned, press ESC to return.";
+  sleep --interruptible 10;
+fi;

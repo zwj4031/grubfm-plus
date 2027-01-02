@@ -110,8 +110,11 @@ fi
 # references) and replace the prebuilt kernel in every platform dir
 # before grub-mkimage embeds it. No stock fallback: if this fails,
 # the build fails, rather than silently shipping a lockdown kernel.
-./build-kernel.sh
-for p in i386-pc i386-multiboot i386-efi x86_64-efi arm64-efi; do
+# Only EFI platforms: lockdown/shim registration is EFI-init only, and
+# the self-built i386-pc kernel reboots on large loopback -m copies
+# (SeaBIOS-verified 2027-01-02); pc/multiboot keep the stock kernel.
+./build-kernel.sh i386-efi x86_64-efi arm64-efi
+for p in i386-efi x86_64-efi arm64-efi; do
   cp "kernel-mods/$p/kernel.img" "grub-aromatic/grub/$p/kernel.img"
   echo "   kernel.img: self-built, no lockdown/shim verifier ($p)"
 done
@@ -216,15 +219,20 @@ override_ventoy_mod i386-multiboot build/boot/grubfm/i386-multiboot
 override_fs_mods i386-multiboot build/boot/grubfm/i386-multiboot
 cp "$FM/arch/multiboot"/*.xz build/boot/grubfm/
 cp "$FM/arch/multiboot/memdisk" "$FM/arch/multiboot/grub.exe" build/boot/grubfm/
-pack_memdisk ../memdisk.xz.tmp && mv memdisk.xz.tmp build/memdisk.xz
+# Raw (uncompressed) memdisk for the elf: Aromatic disk_pipeline
+# loopback -m copies compressed bytes and xzio seek re-decompresses
+# from the start on every file lookup, so an xz memdisk/fm.loop makes
+# BIOS boot take minutes then reboot (SeaBIOS 2027-01-02).  EFI keeps
+# xz (embedded memdisk path, SB-verified); pc/elf go raw.
+(cd build && find ./boot | cpio -o -H newc --quiet > ./memdisk.cpio)
 rm -rf build/boot/grubfm/i386-multiboot build/boot/grubfm/*.xz \
        build/boot/grubfm/memdisk build/boot/grubfm/grub.exe
 cp $FM/boot/grubfm/batocera-hook.xz $FM/boot/grubfm/openwrt-hook.xz build/boot/grubfm/ 2>/dev/null || true
 # Aromatic i386-multiboot lacks biosdisk/chain/ntldr/vbe: drop from builtin list
 modules=$(cat "$FM/arch/multiboot/builtin.lst" | tr ' ' '\n' | grep -vx -e part_apple -e biosdisk -e chain -e ntldr -e vbe | tr '\n' ' ')
-"$MKIMAGE" -m ./build/memdisk.xz -d "$AGRUB/i386-multiboot" -p "(memdisk)/boot/grubfm" \
+"$MKIMAGE" -m ./build/memdisk.cpio -d "$AGRUB/i386-multiboot" -p "(memdisk)/boot/grubfm" \
   -c config.cfg -o "$OUT/grubfm.elf" -O i386-multiboot $modules
-rm build/memdisk.xz
+rm build/memdisk.cpio
 
 echo "== i386-pc (pc iso)"
 reset_ventoy x86
@@ -239,7 +247,7 @@ override_fs_mods i386-pc build/boot/grubfm/i386-pc
 cp "$FM/arch/legacy/insmod.lst" build/boot/grubfm/
 cp "$FM/arch/multiboot"/*.xz build/boot/grubfm/
 cp "$FM/arch/multiboot/memdisk" "$FM/arch/multiboot/grub.exe" build/boot/grubfm/
-(cd build && find ./boot | cpio -o -H newc --quiet | xz -9 -e > ./fm.loop)
+(cd build && find ./boot | cpio -o -H newc --quiet > ./fm.loop)
 rm -rf build/boot
 "$MKIMAGE" -d "$AGRUB/i386-pc" -p "(memdisk)/boot/grubfm" \
   -c "$FM/arch/legacy/config.cfg" -o ./build/core.img -O i386-pc $builtin
@@ -248,15 +256,13 @@ rm build/core.img
 touch build/ventoy.dat
 xorriso -as mkisofs -l -R -hide-joliet boot.catalog -b fmldr -no-emul-boot \
   -allow-lowercase -boot-load-size 4 -boot-info-table -o "$OUT/grubfm_pc.iso" build
-rm -f build/fm.loop build/fmldr
+# fm.loop/fmldr kept for iso/multiarch BIOS side below
 
-echo "== i386-pc preloader (iso + multiarch iso)"
-builtin=$(cat "$FM/arch/legacy/preloader.lst")
-"$MKIMAGE" -d "$AGRUB/i386-pc" -p "(cd)/boot/grub" \
-  -c "$FM/arch/legacy/preloader.cfg" -o ./build/core.img -O i386-pc $builtin
-cat "$FM/grub/i386-pc/cdboot.img" build/core.img > build/fmldr
-rm build/core.img
-cp "$OUT/grubfm.elf" build/
+echo "== iso + multiarch iso (BIOS side = pc core + raw fm.loop)"
+# Not the preloader+elf path: Aromatic i386-multiboot has no biosdisk,
+# so the elf GUI shows NO DISK under Legacy BIOS and cannot boot PE
+# from a disk.  Reuse the pc iso contents (fmldr+fm.loop still in
+# build/ from the pc iso step above; do not delete them there).
 touch build/ventoy.dat
 xorriso -as mkisofs -l -R -hide-joliet boot.catalog -b fmldr -no-emul-boot \
   -allow-lowercase -boot-load-size 4 -boot-info-table -o "$OUT/grubfm.iso" build

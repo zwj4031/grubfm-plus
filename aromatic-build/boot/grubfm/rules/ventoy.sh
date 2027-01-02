@@ -13,18 +13,22 @@ unset vtoy_rt_path;
 # prefer it so no external ventoy folder is needed. Fall back to a
 # /ventoy folder at some partition root. The search is wrapped in an
 # if-condition so a miss does not print a search.c error line.
-if [ -n "${vtoy_mod_ok}" -a -f ${prefix}/../ventoy/ventoy.cpio ];
+# Prefer a runtime on a real partition: chainloading the EFI consumer
+# from (memdisk) makes chain.mod build a bogus device path (it falls
+# back to net resolve -> 'no server specified' on machines without a
+# configured net device).  Embedded memdisk runtime is the fallback.
+if [ -n "${vtoy_mod_ok}" ];
 then
-  regexp --set=1:vtoy_prefix_dev '^\(([^)]*)\)' "${prefix}";
-  set vtoy_rt_dev="${vtoy_prefix_dev}";
-  set vtoy_rt_path="(${vtoy_prefix_dev})/boot/ventoy";
-elif [ -n "${vtoy_mod_ok}" ];
-then
-  # nested if: original-line GRUB script parser rejects && in conditions
   if search --file -q -n --set=vtoy_rt_dev /ventoy/ventoy.cpio;
   then
     set vtoy_rt_path="(${vtoy_rt_dev})/ventoy";
   fi;
+fi;
+if [ -z "${vtoy_rt_path}" -a -n "${vtoy_mod_ok}" -a -f ${prefix}/../ventoy/ventoy.cpio ];
+then
+  regexp --set=1:vtoy_prefix_dev '^\(([^)]*)\)' "${prefix}";
+  set vtoy_rt_dev="${vtoy_prefix_dev}";
+  set vtoy_rt_path="(${vtoy_prefix_dev})/boot/ventoy";
 fi;
 unset vtoy_ext;
 regexp --set=1:vtoy_ext '\.([^./]*)$' "${grubfm_path}";
@@ -314,10 +318,19 @@ then
 fi;
 if [ -n "${vtoy_rt_dev}" -a -z "${vtoy_img_os}" -a -z "${vtoy_freebsd}" ];
 then
-  echo "Ventoy runtime: ${vtoy_rt_path}";
-  echo "Booting ${grubfm_file} via ventoy ...";
-  ventoy --runtime=${vtoy_rt_path} "${grubfm_file}";
-  echo "ventoy failed, falling back to legacy boot ...";
+  if [ "${grub_platform}" != "efi" ];
+  then
+    # The one-command ventoy engine chainloads an EFI consumer; on
+    # Legacy BIOS it only prints "requires EFI" and returns.  Say so
+    # plainly and go straight to the grubfm native boot below.
+    # (Linux img dm hook and FreeBSD unix flow above do work on BIOS.)
+    echo "Ventoy mode needs EFI; Legacy BIOS uses grubfm native boot.";
+  else
+    echo "Ventoy runtime: ${vtoy_rt_path}";
+    echo "Booting ${grubfm_file} via ventoy ...";
+    ventoy --runtime=${vtoy_rt_path} "${grubfm_file}";
+    echo "ventoy failed, falling back to legacy boot ...";
+  fi;
 fi;
 if [ -z "${vtoy_rt_dev}" ];
 then
@@ -325,11 +338,31 @@ then
 fi;
 loopback -d vtimghd;
 loopback -d vtloop;
+set wim_count=0;
+unset src;
 echo "Legacy boot: ${grubfm_file}";
 sleep 1;
 if [ "${vtoy_ext}" = "iso" ];
 then
+  # loop_detect.sh probes (loop)/...; the ventoy path never created
+  # that device, so without this the probe parses as a network
+  # device ("no server specified").  Create it, detect, drop it.
+  loopback -d loop;
+  loopback loop "${grubfm_file}";
   source ${prefix}/rules/iso/loop_detect.sh;
+  # loop_detect only registers a menuentry; in this fallback path we
+  # must actually boot what it found instead of returning to menu.
+  if [ -n "${src}" ];
+  then
+    echo "Booting ${distro} from ISO (grubfm native) ...";
+    configfile ${prefix}/distro/${src}.sh;
+  elif [ "${wim_count}" -ge 1 ];
+  then
+    echo "Booting Windows PE from ISO (grubfm native) ...";
+    export do_list=1;
+    lua ${prefix}/rules/iso/winpe.lua;
+  fi;
+  loopback -d loop;
 elif [ "${vtoy_ext}" = "img" ];
 then
   source ${prefix}/rules/img/batocera_test.sh;
@@ -352,5 +385,10 @@ elif [ "${vtoy_ext}" = "vhd" -o "${vtoy_ext}" = "vhdx" ];
 then
   source ${prefix}/rules/vhd/ntboot.sh;
 fi;
-echo "Legacy boot returned, press ESC to return.";
-sleep --interruptible 10;
+# The ISO fallback above may have handed over to a distro boot or
+# the WIM list menu; only report "returned" when nothing took over.
+if [ "${vtoy_ext}" != "iso" -o \( -z "${src}" -a "${wim_count}" -lt 1 \) ];
+then
+  echo "Legacy boot returned, press ESC to return.";
+  sleep --interruptible 10;
+fi;
